@@ -7,17 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Planned for v0.3.0 — Full Feature Set
-- Multi-remote support with ahead/behind counts per remote
-- Groups/tags system with auto-assignment by folder pattern
-- Detail panel with full repo info (Enter key)
-- Open in VS Code or configured editor
-- Sortable columns
-- Watch/auto-refresh mode
-- Parallel scanning
-- Error handling edge cases
-- Local-only branch warning (no upstream)
-- Branch age detection
+## [0.3.0] - 2026-08-05
+
+### Added
+- Detailed repository view opened with `Enter`
+- Recent commit history with hashes, authors, timestamps, and refs
+- Local and remote branch listing with tracking and ahead/behind details
+- Staged and unstaged diff summaries and truncated diff output
+- Stash listing in the repository detail view
+- Remote URL conversion for browser-friendly repository and commit links
+- Incremental scan updates while repository metadata is collected
+
+### Changed
+- Git metadata collection now runs concurrently across repositories
+- Repository scanning uses batched TUI updates to reduce layout work
+- Git models and operations were split into focused modules
+- Container folders such as `GitHub` are no longer reported as repositories
+- Related non-Git project folders such as `codestrata` are grouped together
+- Duplicate repository names use a parent-qualified display name
+- Status and repository columns use fixed-width formatting for alignment
+
+### Fixed
+- Reduced scan latency by consolidating status, branch, and tracking metadata
+- Prevented the first streaming batch from rendering without configuration
+- Kept detail and scanner modules below the project size guideline
 
 ## [0.2.0] - 2026-06-21
 
@@ -65,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `VERSION.txt`, `README.md`, `LICENSE` (MIT), `.gitignore`
 - `CHANGELOG.md` and `ROADMAP.md` for tracking
 
-[Unreleased]: https://codeberg.org/mavenrank/delta/compare/v0.2.0...HEAD
+[Unreleased]: https://codeberg.org/mavenrank/delta/compare/v0.3.0...HEAD
+[0.3.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.3.0
 [0.2.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.2.0
 [0.1.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.1.0

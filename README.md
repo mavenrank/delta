@@ -4,7 +4,7 @@ A terminal UI tool for scanning and managing local Git repositories across multi
 
 ## Overview
 
-`delta` recursively scans configured folders for Git repositories and displays their status in an interactive TUI — branch, health, remotes, ahead/behind counts, and more. Designed for developers who manage many repos across multiple remotes (GitHub, Codeberg, local) and multiple machines.
+`delta` recursively scans configured folders for Git repositories and displays their status in an interactive TUI — branch, health, remotes, ahead/behind counts, and more. Select a repository and press `Enter` for commit history, local and remote branches, remotes, diffs, and stashes.
 
 Built with [Python](https://python.org/), [Textual](https://textual.textualize.io/), [Typer](https://typer.tiangolo.com/), and [uv](https://docs.astral.sh/uv/).
 
@@ -65,6 +65,8 @@ stale:
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Navigate repos |
+| `j` / `k` | Navigate repos |
+| `Enter` | Open repository details |
 | `r` | Refresh — rescan all folders |
 | `/` | Filter repos by name (Enter to apply, Esc to cancel) |
 | `a` | Add a scan folder (Enter to save, Esc to cancel) |
