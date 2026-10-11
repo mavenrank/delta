@@ -1,29 +1,35 @@
 # Roadmap
 
-Planned features for future versions of `delta`.
+## Implemented in 0.4.0
 
-## v0.3.0 — Full Feature Set
-- [ ] Parse all remotes from `.git/config`
-- [ ] Show remote names + URLs
-- [ ] Ahead/behind counts per remote (up/down arrows)
-- [ ] Local-only branch warning (no upstream)
-- [ ] Branch age detection
-- [ ] Groups/tags system in config
-- [ ] Auto-assign groups by folder pattern
-- [ ] Manual group override in config
-- [ ] Group filter dropdown (g key)
-- [ ] Group column + per-group colors
-- [ ] Detail panel on Enter (full repo info)
-- [ ] Open in VS Code or configured editor
-- [ ] Sortable columns
-- [ ] Watch/auto-refresh mode (-w flag or toggle)
-- [ ] Parallel scanning with goroutines
-- [ ] Error handling edge cases (deleted repos, permission errors, broken .git)
-- [ ] Custom config path flag (-c)
+- Explicit catalogue classifications, stable IDs and per-device checkout paths.
+- Local indexing/search/tags/notes and duplicate URL candidates.
+- Native CLI/TUI, split details, sorting and narrow-terminal behavior.
+- Selected-upstream clone/fetch/clean fast-forward updates with opt-in batch updates.
+- Sensitive/shared-Git-store protection and portable metadata export/import.
+- Adopted-project review, destinations/account labels and manual publication plans.
+- Development records, SemVer release files and issue/remediation history.
+- Interactive browser design mockup with example data; the web service is not implemented.
 
-## Future (post-v1.0.0)
-- [ ] Cross-platform testing (Windows/Linux/Mac)
-- [ ] CI/CD pipeline (GitHub Actions)
-- [ ] Binary releases
-- [ ] Complete documentation
-- [ ] Full test suite
+## Next proposed work
+
+See [proposal 0003](docs/proposals/0003-browser-dashboard.md), [research 0002](docs/research/0002-browser-ui-and-job-queue.md)
+and [ADR 0004](docs/adr/0004-browser-ui-and-bounded-jobs.md).
+
+- [ ] Optional localhost API and React/Vite/shadcn interface.
+- [ ] Folder-level inherited privacy/export rules, including non-git-code staying local.
+- [ ] Shared bounded job service, cooldown/resource controls and per-Git-store serialization.
+- [ ] Real commit-parent graph, bounded diffs and before/after job records.
+- [ ] Provider/browser link mappings for GitHub, Codeberg and custom Forgejo hosts.
+- [ ] Confined local documentation/skill browsing and setup-prompt export.
+- [ ] Server mode with authentication and device-local checkout handling after local validation.
+
+## Later considerations
+
+- [ ] Measured load tests, broader Windows/Linux/macOS checks and packaging.
+- [ ] Explicit large-clone/LFS/submodule/release/dependency policies.
+- [ ] Backup strategy separate from source updates.
+- [ ] Hosted issue/PR integrations and optional scheduled updates.
+- [ ] Explicit local Git initialization or project scaffolding with file previews.
+
+Future features are not observed defects. Track confirmed issues in ISSUES.md and REMEDIATION.md.

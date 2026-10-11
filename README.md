@@ -1,88 +1,83 @@
-# delta
+# Delta
 
-A terminal UI tool for scanning and managing local Git repositories across multiple machines.
+A native terminal catalogue for projects spread across several folders, Git hosts and computers.
+Inspect Git status, explicitly classify ownership/privacy, keep source copies updated, and track
+publication review without moving your existing projects.
 
-## Overview
+## Run on Windows
 
-`delta` recursively scans configured folders for Git repositories and displays their status in an interactive TUI — branch, health, remotes, ahead/behind counts, and more. Select a repository and press `Enter` for commit history, local and remote branches, remotes, diffs, and stashes.
-
-Built with [Python](https://python.org/), [Textual](https://textual.textualize.io/), [Typer](https://typer.tiangolo.com/), and [uv](https://docs.astral.sh/uv/).
-
-## Installation
-
-```sh
-uv tool install .
-```
-
-This installs `delta` as a global command. Alternatively, run directly from the project folder:
-
-```sh
+```powershell
+cd C:\Users\FrostyFjord\Repos\delta
 uv run delta tui
 ```
 
-## CLI Commands
+Requires Python 3.12+, native Git and uv. Optional global installation: `uv tool install .`.
+Built with Python, Textual, Typer, Pydantic and YAML.
 
-```sh
-delta tui                      # open the interactive TUI (default)
-delta scan                     # scan folders and print results
-delta scan --detail            # scan with git details (branch, health, remote)
-delta config show              # show current configuration
-delta config add ~/Repos       # add a scan folder
-delta config path              # show config file location
-delta config init              # create a default config file
-delta version                  # show version
+## First workflow
+
+1. Add your scan folders with `uv run delta config add "<path>"`.
+2. Open the TUI, wait for scanning, press **c** for the catalogue and **i** to index.
+3. Press **m** or Enter to classify each entry: public, reference, local, adopted or sensitive.
+4. Add source URLs with **n**; preview download/fetch/update before choosing the action button.
+
+The full [usage guide](docs/usage.md) covers settings, CLI commands, review checkpoints,
+multiple copies/accounts, portable exports and source-library updates.
+[config.example.yaml](config.example.yaml) describes the scan roots and source-library location.
+
+## Behavior
+
+- Search projects, paths, tags, notes, account labels and upstreams.
+- Inspect branch/dirty/ahead/behind status, remote endpoints, history, diffs and stashes.
+- Sort by name, folder, remote, recent activity, category or health.
+- Wide terminals show a split detail panel; Enter retains full details on narrow terminals.
+- Index folders in place; ownership/privacy are never guessed from a folder name or Git host.
+- Reference copies support explicit clone, fetch and clean fast-forward updates.
+- Local, unclassified and sensitive entries are denied managed remote operations.
+- Sensitive policy also protects known shared Git stores and nested project folders.
+- Adopted work tracks contents/history/license/attribution/destination review.
+- Publication plans verify a reviewed target; Delta does not execute the push.
+- Portable export omits sensitive/protected aliases, unclassified entries, notes and checkout paths.
+  Remaining metadata still needs review before sharing.
+
+## CLI examples
+
+```powershell
+uv run delta scan --detail
+uv run delta config show
+uv run delta catalogue list --search tools
+uv run delta catalogue classify PROJECT_ID sensitive
+uv run delta catalogue add ripgrep --category reference --upstream https://github.com/BurntSushi/ripgrep.git
+uv run delta catalogue clone ripgrep
+uv run delta catalogue update ripgrep --apply
+uv run delta catalogue duplicates
+uv run delta version
 ```
 
-## Configuration
+Managed operations preview by default; `--apply` executes them.
+Authentication stays in Git/SSH. Source updates do not install applications or manage releases,
+LFS, submodules and build dependencies automatically.
 
-Config is stored at `~/.config/delta/config.yaml`:
+## Browser design
 
-```yaml
-scan_folders:
-  - ~/Repos
-  - ~/GitHub
-  - ~/Codeberg
-  - ~/non-git-code
-
-editor: code
-
-columns:
-  repo: true
-  branch: true
-  status: true
-  health: true
-  remote: true
-  last_commit: true
-  path: short          # full | short | hidden
-
-stale:
-  enabled: true
-  threshold_days: 90
-```
-
-## TUI Keys
-
-| Key | Action |
-|---|---|
-| `↑` / `↓` | Navigate repos |
-| `j` / `k` | Navigate repos |
-| `Enter` | Open repository details |
-| `r` | Refresh — rescan all folders |
-| `/` | Filter repos by name (Enter to apply, Esc to cancel) |
-| `a` | Add a scan folder (Enter to save, Esc to cancel) |
-| `q` | Quit |
-
-## Versioning
-
-This project uses [Semantic Versioning 2.0.0](https://semver.org/).
-See [VERSION.txt](VERSION.txt) for the current version and [Changelog.txt](Changelog.txt) for release history.
-
-## License
-
-[MIT](LICENSE)
+A clickable [design mockup](docs/mockups/catalogue/index.html) explores GitHub-inspired and Delta
+slate light/dark themes, folders/privacy rules, commit lanes, docs/skills and a bounded job queue.
+It uses example data and simulated actions, with no Git/filesystem access.
+The React/Vite/shadcn API-backed implementation and folder-wide rules remain proposed:
+see [proposal 0003](docs/proposals/0003-browser-dashboard.md).
 
 ## Development
 
-See [docs/README.md](docs/README.md) for research, proposals, ADRs and conversation records.
-Observed defects are in [ISSUES.md](ISSUES.md); verified fixes and remaining steps are in [REMEDIATION.md](REMEDIATION.md).
-Run regression checks with `python -m unittest discover -s tests -v`.
+[AGENTS.md](AGENTS.md) defines the workflow. [docs/README.md](docs/README.md) indexes research,
+proposals, ADRs, conversation records and a reusable setup prompt.
+[ISSUES.md](ISSUES.md) records observed defects; [REMEDIATION.md](REMEDIATION.md) tracks verified steps.
+
+```powershell
+uv run python -m unittest discover -s tests -v
+```
+
+Tests use temporary local repositories, not working projects or external remotes.
+Short Conventional Commits and [SemVer](https://semver.org/) are used.
+[VERSION.txt](VERSION.txt) contains the current version; [Changelog.txt](Changelog.txt) is canonical.
+
+[Roadmap](ROADMAP.md) · [MIT license](LICENSE)

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-10-11
+
 ### Added
 - Local schema-versioned catalogue with stable IDs, explicit classifications and device checkout locations.
 - CLI indexing, search, tags/notes, classification, review checkpoints, publication destinations and duplicate candidates.
@@ -21,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Superseded scan messages no longer overwrite current results or bypass active filters.
 - Clone destination claiming protects folders created between preview and execution.
+- Protected folder scopes and common Git stores prevent sensitivity bypass through linked worktrees.
+- Foreign absolute checkout paths retain their native syntax and POSIX case sensitivity.
+- UTF-8 Git readers and NUL log fields preserve Unicode and pipe-containing commit subjects.
+
+### Documentation
+- Added full usage/configuration guides, issue/remediation history and research/proposal/ADR/conversation records.
+- Added browser architecture research, a reusable project setup prompt and an interactive themed design mockup.
+- Browser API/React integration, inherited folder rules and resource-enforcing queues remain proposed, not implemented.
 
 ## [0.3.1] - 2026-10-11
 
@@ -106,7 +116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `VERSION.txt`, `README.md`, `LICENSE` (MIT), `.gitignore`
 - `CHANGELOG.md` and `ROADMAP.md` for tracking
 
-[Unreleased]: https://codeberg.org/mavenrank/delta/compare/v0.3.0...HEAD
+[Unreleased]: https://codeberg.org/mavenrank/delta/compare/main...HEAD
 [0.3.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.3.0
 [0.2.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.2.0
 [0.1.0]: https://codeberg.org/mavenrank/delta/releases/tag/v0.1.0

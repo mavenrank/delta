@@ -52,7 +52,7 @@ Fetch and checkout updates are separate. Publishing remains an explicit, reviewe
 
 ## Implementation and verification
 
-In progress. Append verified outcomes and any remaining scope here before the handoff.
+The native catalogue scope is implemented as local version 0.4.0. Browser follow-up work is proposed separately.
 
 ### Baseline batch
 
@@ -85,3 +85,16 @@ Nine Textual integration tests pass, including repeated refresh, search during s
 protected-state changes before execution, malformed metadata and narrow layouts. Eleven actual local
 Git operation tests also pass after clone destination handling was tightened.
 The original stash is retained as a backup; it was not applied or dropped.
+
+### Final verification and scope
+
+All 52 regression checks pass on Windows using temporary local fixtures. This includes shared sensitive
+Git stores, nested protection, foreign-device paths, Unicode/pipe commit subjects and keyboard/mouse TUI
+flows. DELTA-001 through DELTA-008 are resolved; corresponding remediation steps are checked.
+Version sources are aligned to 0.4.0. The saved stash remains a backup; its useful work was completed
+in the current interface without applying or dropping it. No real catalogue was indexed or remote
+operation performed during development. Local feature commits remain on feat/project-catalogue.
+
+The user then requested browser design research and mockups, recorded in the separate browser
+conversation. Inherited folder-wide rules and queued resource controls are proposed, rather than
+claimed as part of the implemented native release.

@@ -1,18 +1,36 @@
 # Development records
 
-This documentation records why Delta changes and which parts are verified.
+[Usage guide](usage.md) · [Browser mockup](mockups/catalogue/index.html) ·
+[Project setup prompt](templates/project-setup-prompt.md)
 
-## Record types
+## Conversations
 
-- [Conversations](conversations/2026-10-11-project-catalogue.md): user requirements, clarifications and development outcomes.
-- [Research](research/0001-native-git-catalogue.md): how dependencies and Git work, with primary sources.
-- [Proposals](proposals/0001-project-catalogue.md): application scope and acceptance criteria.
-- [ADRs](adr/0001-local-project-catalogue.md): accepted structural decisions and consequences.
-- [Issue tracker](../ISSUES.md): observed defects, severity, status and history.
-- [Remediation](../REMEDIATION.md): per-issue work with verified completion checkboxes.
-- [Changelog](../Changelog.txt) and [version](../VERSION.txt): release history and current version.
+- [Local catalogue and saved TUI work](conversations/2026-10-11-project-catalogue.md)
+- [Browser dashboard, themes, folders and resource controls](conversations/2026-10-11-browser-dashboard.md)
 
-For each development conversation, record requirements and outcomes before the final handoff.
-For each feature, link research to a proposal and the relevant accepted ADR.
-When a defect is found, assign an issue ID and add remediation steps; close only verified work.
-Future ideas remain in proposals or ROADMAP.md, rather than being represented as confirmed defects.
+## Research
+
+- [Native Git and a local catalogue](research/0001-native-git-catalogue.md)
+- [Browser UI, Git graphs and bounded jobs](research/0002-browser-ui-and-job-queue.md)
+
+## Proposals
+
+- [One catalogue across existing folders](proposals/0001-project-catalogue.md)
+- [Interactive catalogue and saved TUI integration](proposals/0002-interactive-catalogue.md)
+- [Minimal browser dashboard and bounded jobs](proposals/0003-browser-dashboard.md)
+
+## Architecture decisions
+
+- [ADR 0001: Catalogue and policies](adr/0001-local-project-catalogue.md)
+- [ADR 0002: TUI workers and stash integration](adr/0002-tui-workers-and-stash.md)
+- [ADR 0003: Sensitive Git stores and device paths](adr/0003-sensitive-git-stores-and-device-paths.md)
+- [ADR 0004: Browser UI and bounded jobs (proposed)](adr/0004-browser-ui-and-bounded-jobs.md)
+
+[ISSUES.md](../ISSUES.md) records observed defects and history.
+[REMEDIATION.md](../REMEDIATION.md) checks only implemented, verified fixes.
+[Changelog.txt](../Changelog.txt) and [VERSION.txt](../VERSION.txt) record releases.
+[ROADMAP.md](../ROADMAP.md) contains future scope, not confirmed defects.
+
+Record requirements and verified outcomes for every development conversation. Link researched behavior
+to proposals and accepted ADRs. Exclude credentials and private project inventories.
+The browser mockup contains example data; its controls are not a production Git interface.

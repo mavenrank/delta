@@ -1,11 +1,18 @@
+# Scan folders in place; folder/host names do not classify ownership or privacy.
 scan_folders:
   - ~/Repos
   - ~/GitHub
   - ~/Codeberg
   - ~/non-git-code
 
-editor: code
+# Leave empty to use this computer's hostname.
+machine: ""
+# Reference downloads use host/owner/repository subfolders beneath this root.
+source_root: ~/SourceLibrary
+# Empty uses catalogue.local.yaml beside this config. Relative overrides use that directory.
+catalogue: ""
 
+editor: code
 columns:
   repo: true
   branch: true
@@ -14,7 +21,9 @@ columns:
   remote: true
   last_commit: true
   path: short          # full | short | hidden
-
 stale:
   enabled: true
   threshold_days: 90
+
+# Folder-wide protection rules are proposed for the browser version.
+# Until implemented, explicitly classify local/sensitive entries in the catalogue.
