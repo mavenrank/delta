@@ -1,47 +1,47 @@
 from __future__ import annotations
 
-import os
 import time
 
 from textual.message import Message
 
+from delta.catalogue.models import machine_id
+from delta.catalogue.store import Store, catalogue_path
 from delta.config import Config
 from delta.scanner import Repo, scan_folders_streaming
 
 
 class RepoBatchMsg(Message):
-    def __init__(self, repos: list[Repo], total_found: int) -> None:
+    def __init__(self, repos: list[Repo], total_found: int, generation: int = 0):
         super().__init__()
-        self.repos = repos
-        self.total_found = total_found
+        self.repos, self.total_found, self.generation = repos, total_found, generation
 
 
 class ScanCompleteMsg(Message):
-    def __init__(self, elapsed: float, error: str | None, total: int) -> None:
+    def __init__(self, elapsed: float, error: str | None, total: int, generation: int = 0):
         super().__init__()
-        self.elapsed = elapsed
-        self.error = error
-        self.total = total
+        self.elapsed, self.error, self.total, self.generation = elapsed, error, total, generation
 
 
-def run_scan_streaming(config: Config, post_message) -> None:
-    start = time.time()
-    error: str | None = None
+def run_scan_streaming(config: Config, post_message, generation: int = 0, config_path: str = "") -> None:
+    start = time.monotonic()
+    error = None
     count = 0
-    batch: list[Repo] = []
-
+    batch = []
     try:
-        folders = [os.path.expanduser(f) for f in config.scan_folders]
+        store = Store(catalogue_path(config, config_path))
+        machine = config.machine or machine_id()
+        folders = list(config.scan_folders)
+        folders.extend(c.path for p in store.catalogue.projects for c in p.checkouts
+                       if c.machine.casefold() == machine.casefold())
         for repo in scan_folders_streaming(folders):
+            repo.project = store.by_path(repo.path, machine)
             count += 1
             batch.append(repo)
             if len(batch) >= 8:
-                post_message(RepoBatchMsg(batch, count))
+                post_message(RepoBatchMsg(batch, count, generation))
                 batch = []
-    except Exception as e:
-        error = str(e)
-
+    except Exception as exc:
+        error = str(exc)
     if batch:
-        post_message(RepoBatchMsg(batch, count))
-    elapsed = time.time() - start
-    post_message(ScanCompleteMsg(elapsed, error, count))
+        post_message(RepoBatchMsg(batch, count, generation))
+    post_message(ScanCompleteMsg(time.monotonic() - start, error, count, generation))

@@ -29,7 +29,7 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Record resolution.
 
 ## DELTA-005
-- [ ] Identify scan runs and ignore messages from earlier refreshes.
-- [ ] Apply active search/category filters to streamed batches.
-- [ ] Verify repeated refresh and filtering in Textual.
-- [ ] Record resolution.
+- [x] Identify scan runs and ignore messages from earlier refreshes.
+- [x] Apply active search/category filters to streamed batches.
+- [x] Verify repeated refresh and filtering in Textual.
+- [x] Record resolution.

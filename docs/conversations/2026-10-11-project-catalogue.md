@@ -72,3 +72,16 @@ updates and adopted-project review plus a manual publication plan. No actual pro
 cloned, updated, moved or published. Tests use temporary local Git repositories.
 The first 27 catalogue/operation/CLI checks passed; additional malformed-YAML handling is checked
 before this batch is committed. Browser UI, scheduling and hosting remain deferred.
+
+### Interactive catalogue and saved stash
+
+Inspected both additional stash files (detail_panel.py and sorting.py). Integrated their useful
+split-pane and sort behavior with the catalogue, preserving current repository details and health.
+Detail activity now loads in a bounded background worker; list selection survives sorting.
+Added settings/review/destinations, catalogue search/category and duplicate views, folder indexing,
+source-operation previews and explicit execution using freshly loaded policies.
+Narrow terminals retain full details through Enter. User text is rendered without markup interpretation.
+Nine Textual integration tests pass, including repeated refresh, search during streaming, editing,
+protected-state changes before execution, malformed metadata and narrow layouts. Eleven actual local
+Git operation tests also pass after clone destination handling was tightened.
+The original stash is retained as a backup; it was not applied or dropped.

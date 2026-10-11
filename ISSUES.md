@@ -36,8 +36,10 @@ This obscures intentionally disabled or different push destinations.
 History: 2026-10-11 â€” confirmed in git_ops.py and git_info.py.
 
 ## DELTA-005: Refresh workers can interleave stale results
-Severity: medium. Status: open.
+Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 Starting another scan clears the view but older workers still post batches and completion messages,
 which have no scan identity. Filter state is also bypassed by incoming batches.
 History: 2026-10-11 â€” confirmed in app.py and scanner_worker.py.
+
+History: 2026-10-11 — scan identities and streamed filters verified by tests.test_tui; resolved.

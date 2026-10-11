@@ -31,7 +31,7 @@ class RepoItem(Static):
     selected = reactive(False)
 
     def __init__(self, repo: Repo, display_text: str, **kwargs) -> None:
-        super().__init__(**kwargs)
+        super().__init__(markup=False, **kwargs)
         self.repo = repo
         self.display_text = display_text
 

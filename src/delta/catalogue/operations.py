@@ -85,6 +85,10 @@ def clone(project: Project, path: Path, apply: bool = False) -> Outcome:
     if not apply:
         return Outcome("clone", "planned", f"clone {project.upstream} into {path}", str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.mkdir()
+    except FileExistsError as exc:
+        raise ValueError("destination appeared during clone preparation; it was not overwritten") from exc
     args = ["clone", "--origin", project.upstream_remote]
     if project.branch:
         args += ["--branch", project.branch]

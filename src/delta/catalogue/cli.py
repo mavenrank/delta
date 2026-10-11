@@ -54,23 +54,8 @@ def index(ctx: typer.Context):
     """Index configured folders in place; do not move, fetch or classify them."""
     context: Context = ctx.obj
     with errors():
-        count = 0
-        for repo in scan_folders_with_git_info(context.config.scan_folders):
-            if context.store.by_path(repo.path, context.machine):
-                continue
-            upstream = ""
-            if repo.git_info:
-                candidate = next((r.url for r in repo.git_info.remotes if r.direction == "fetch"), "")
-                try:
-                    upstream = validate_url(candidate)
-                except ValueError:
-                    pass
-            project = Project(name=repo.name, upstream=upstream, notes=repo.discovery_error)
-            context.store.add_location(project, repo.path, context.machine)
-            context.store.replace(project)
-            count += 1
-        if count:
-            context.store.save()
+        from delta.catalogue.discovery import index_repos
+        count = index_repos(context.store, scan_folders_with_git_info(context.config.scan_folders), context.machine)
         typer.echo(f"Indexed {count} new projects in place; classifications remain unclassified.")
 
 

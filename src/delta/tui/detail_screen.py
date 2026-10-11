@@ -8,6 +8,7 @@ from textual.binding import Binding
 
 from delta.scanner import Repo
 from delta.git_info import Info
+from delta.tui.project_render import policy_text, project_text
 from delta.git_detail import get_stash, StashEntry
 from delta.tui.detail_render import (
     render_header, render_remotes, render_diff, render_stash,
@@ -57,14 +58,16 @@ class DetailScreen(Screen):
 
     def on_mount(self) -> None:
         scroll = self.query_one("#detail-scroll", VerticalScroll)
-        scroll.mount(Static(render_header(self.repo, self.gi), id="detail-header"))
+        scroll.mount(Static(render_header(self.repo, self.gi), id="detail-header", markup=False))
+        scroll.mount(Static(policy_text(self.repo.project), classes="section-title", markup=False))
+        scroll.mount(Static(project_text(self.repo.project), classes="section-content", markup=False))
 
         if not self.gi:
             scroll.mount(Static("  No git information available."))
             return
 
         scroll.mount(Static("  Remotes", classes="section-title"))
-        scroll.mount(Static(render_remotes(self.gi), classes="section-content"))
+        scroll.mount(Static(render_remotes(self.gi), classes="section-content", markup=False))
 
         scroll.mount(Static("  Recent Commits", classes="section-title"))
         log_table = DataTable(id="log-table", cursor_type="row")
@@ -84,15 +87,15 @@ class DetailScreen(Screen):
         scroll.mount(branch_table)
 
         scroll.mount(Static("  Changes (unstaged)", classes="section-title"))
-        scroll.mount(Static(render_diff(self.repo.path, staged=False), classes="section-content"))
+        scroll.mount(Static(render_diff(self.repo.path, staged=False), classes="section-content", markup=False))
 
         scroll.mount(Static("  Changes (staged)", classes="section-title"))
-        scroll.mount(Static(render_diff(self.repo.path, staged=True), classes="section-content"))
+        scroll.mount(Static(render_diff(self.repo.path, staged=True), classes="section-content", markup=False))
 
         stash = get_stash(self.repo.path)
         if stash:
             scroll.mount(Static("  Stash", classes="section-title"))
-            scroll.mount(Static(render_stash(stash), classes="section-content"))
+            scroll.mount(Static(render_stash(stash), classes="section-content", markup=False))
 
         populate_log_table(log_table, self.repo.path)
         populate_branch_table(branch_table, self.repo.path)

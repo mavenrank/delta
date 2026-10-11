@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sensitivity/local-only policies, opt-in batch updates and portable export/import excluding protected entries and device paths.
 - Reviewed manual publication plans; indexing and updates never create or push hosted repositories.
 - Catalogue concurrent-write detection and isolated model, operation and CLI regression checks.
+- Native catalogue screen with category/search filters, duplicate candidates, settings/review and source-operation dialogs.
+- Completed saved split-detail-panel and sorting work with preserved cursor identity and bounded background activity.
+- Responsive narrow-terminal details and plain-text display of repository names, URLs and notes.
+
+### Fixed
+- Superseded scan messages no longer overwrite current results or bypass active filters.
+- Clone destination claiming protects folders created between preview and execution.
 
 ## [0.3.1] - 2026-10-11
 

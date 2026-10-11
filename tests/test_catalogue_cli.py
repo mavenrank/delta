@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from delta.cli import app
 from delta.catalogue.store import Store
 from delta.config import Config, save
-from tests.helpers import make_repo
+from tests.helpers import git, make_repo
 
 
 class CatalogueCliTests(unittest.TestCase):
@@ -52,6 +52,7 @@ class CatalogueCliTests(unittest.TestCase):
     def test_index_is_idempotent_and_does_not_classify_or_move(self):
         projects = self.root / "projects"
         repo = make_repo(projects / "example")
+        git(repo, "remote", "add", "codeberg", "https://example.invalid/owner/repo.git")
         save(Config(scan_folders=[str(projects)], machine="test"), str(self.config))
         result = self.invoke("index")
         self.assertEqual(result.exit_code, 0, result.output)
@@ -60,6 +61,7 @@ class CatalogueCliTests(unittest.TestCase):
         self.assertIn("Indexed 0", result.output)
         store = Store(self.root / "catalogue.local.yaml")
         self.assertEqual(store.catalogue.projects[0].category.value, "unclassified")
+        self.assertEqual(store.catalogue.projects[0].upstream_remote, "codeberg")
         self.assertTrue(repo.exists())
 
     def test_source_clone_requires_apply_and_sensitive_fetch_is_blocked(self):
