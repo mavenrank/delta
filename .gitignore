@@ -39,3 +39,6 @@ logs/
 
 # Debug
 debug.log
+
+# Local catalogue state and write locks
+*.local.yaml.lock

@@ -62,3 +62,13 @@ DELTA-001, DELTA-002 and DELTA-003 are resolved; DELTA-004 is partially resolved
 The user additionally authorized finishing the useful split detail-panel and sorting work from the
 saved stash after catalogue commits; integration will be verified against the new interface.
 The original stash remains preserved.
+
+### Catalogue core batch
+
+Implemented stable project IDs, independent kind/publication/sensitivity, per-device checkouts,
+atomic catalogue writes with stale-writer detection, explicit classification and portable export/import.
+Implemented source clone/fetch/clean fast-forward update previews with explicit --apply, opt-in batch
+updates and adopted-project review plus a manual publication plan. No actual projects were indexed,
+cloned, updated, moved or published. Tests use temporary local Git repositories.
+The first 27 catalogue/operation/CLI checks passed; additional malformed-YAML handling is checked
+before this batch is committed. Browser UI, scheduling and hosting remain deferred.

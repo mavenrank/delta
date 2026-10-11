@@ -42,7 +42,10 @@ def load(path: str = "") -> Config:
     target = Path(path or default_path()).expanduser()
     if not target.exists():
         return Config()
-    data = yaml.safe_load(target.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(target.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError("invalid configuration YAML; correct the file before continuing") from exc
     return Config.model_validate(data or {})
 
 

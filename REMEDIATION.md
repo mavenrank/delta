@@ -25,8 +25,8 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Preserve fetch/push direction while retaining remote name/URL compatibility.
 - [x] Show endpoint direction in repository details.
 - [x] Verify separate/disabled push URLs with local fixtures.
-- [ ] Verify selected-upstream operation behavior.
-- [ ] Record resolution.
+- [x] Verify selected-upstream operation behavior.
+- [x] Record resolution.
 
 ## DELTA-005
 - [ ] Identify scan runs and ignore messages from earlier refreshes.

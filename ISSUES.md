@@ -29,7 +29,7 @@ History: 2026-10-11 â€” confirmed in config.py.
 History: 2026-10-11 — resolved in 0.3.1; tests.test_baseline passes on Windows.
 
 ## DELTA-004: Remote endpoint direction is discarded
-Severity: medium. Status: partial.
+Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 Remote parsing deduplicates by name and URL without retaining whether the endpoint is for fetch or push.
 This obscures intentionally disabled or different push destinations.

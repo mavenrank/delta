@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Local schema-versioned catalogue with stable IDs, explicit classifications and device checkout locations.
+- CLI indexing, search, tags/notes, classification, review checkpoints, publication destinations and duplicate candidates.
+- Source-library clone/fetch/update previews and explicit execution with clean fast-forward safeguards.
+- Sensitivity/local-only policies, opt-in batch updates and portable export/import excluding protected entries and device paths.
+- Reviewed manual publication plans; indexing and updates never create or push hosted repositories.
+- Catalogue concurrent-write detection and isolated model, operation and CLI regression checks.
+
 ## [0.3.1] - 2026-10-11
 
 ### Fixed

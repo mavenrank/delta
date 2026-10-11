@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from delta.catalogue.cli_context import Context, errors, save_project
+from delta.catalogue.models import Project, PublishTarget, REVIEW_ITEMS, UpdateMode
+from delta.catalogue.operations import clone, fetch, record, update
+from delta.catalogue.publication import publication_plan
+from delta.catalogue.source import source_path
+
+
+def register(app: typer.Typer) -> None:
+    @app.command("clone")
+    def clone_project(ctx: typer.Context, project: str, path: str = typer.Option(""),
+                      apply: bool = typer.Option(False, help="Perform the displayed operation.")):
+        context: Context = ctx.obj
+        with errors():
+            item = context.store.find(project)
+            destination = Path(path).expanduser().absolute() if path else source_path(
+                context.config.source_root, item.upstream, item.name)
+            context.store.check_location(item, str(destination), context.machine)
+            outcome = clone(item, destination, apply)
+            if apply:
+                context.store.add_location(item, str(destination), context.machine)
+                record(item, context.machine, outcome)
+                save_project(context, item)
+            typer.echo(f"{outcome.state}: {outcome.message}")
+            if not apply:
+                typer.echo("Preview only. Add --apply to clone.")
+
+    def managed(ctx: typer.Context, action: str, project: Optional[str], all_projects: bool,
+                path: str, apply: bool) -> None:
+        context: Context = ctx.obj
+        if bool(project) == all_projects:
+            raise typer.BadParameter("select a project or --all")
+        with errors():
+            items = context.store.catalogue.projects if all_projects else [context.store.find(project)]
+            failures = 0
+            changed = False
+            for item in items:
+                if action == "update" and all_projects and item.update != UpdateMode.FF_ONLY:
+                    typer.echo(f"{item.id}: skipped (batch update not enabled)")
+                    continue
+                try:
+                    outcome = (fetch if action == "fetch" else update)(
+                        item, context.machine, path, apply)
+                    if apply:
+                        record(item, context.machine, outcome)
+                        changed = True
+                    typer.echo(f"{item.id}: {outcome.state}: {outcome.message}")
+                    failures += outcome.state == "blocked"
+                except ValueError as exc:
+                    failures += 1
+                    typer.echo(f"{item.id}: blocked: {exc}")
+            if changed:
+                context.store.save()
+            if not apply:
+                typer.echo("Preview only; cached state may change after fetching. Add --apply to perform operations.")
+            if failures:
+                raise typer.Exit(1)
+
+    @app.command("fetch")
+    def fetch_projects(ctx: typer.Context, project: Optional[str] = typer.Argument(None),
+                       all_projects: bool = typer.Option(False, "--all"),
+                       path: str = typer.Option(""), apply: bool = typer.Option(False)):
+        """Fetch a selected upstream; never publish or modify checked-out files."""
+        managed(ctx, "fetch", project, all_projects, path, apply)
+
+    @app.command("update")
+    def update_projects(ctx: typer.Context, project: Optional[str] = typer.Argument(None),
+                        all_projects: bool = typer.Option(False, "--all"),
+                        path: str = typer.Option(""), apply: bool = typer.Option(False)):
+        """Advance clean source-library branches with --ff-only."""
+        managed(ctx, "update", project, all_projects, path, apply)
+
+    @app.command("review")
+    def review_project(ctx: typer.Context, project: str, checkpoint: str,
+                       done: bool = typer.Option(True, "--done/--pending")):
+        context: Context = ctx.obj
+        with errors():
+            if checkpoint not in REVIEW_ITEMS:
+                raise ValueError("checkpoint must be one of: " + ", ".join(REVIEW_ITEMS))
+            item = context.store.find(project)
+            data = item.model_dump()
+            data["review"][checkpoint] = done
+            save_project(context, Project.model_validate(data))
+            typer.echo(f"{checkpoint}: {'complete' if done else 'pending'}")
+
+    @app.command("target")
+    def add_target(ctx: typer.Context, project: str, name: str,
+                   url: str = typer.Option(...),
+                   account: str = typer.Option(..., help="Intended account label; credentials stay in Git."),
+                   remote: str = typer.Option("origin")):
+        context: Context = ctx.obj
+        with errors():
+            item = context.store.find(project)
+            if item.sensitive:
+                raise ValueError("sensitive projects do not accept publication targets")
+            target = PublishTarget(name=name, url=url, account=account, remote=remote)
+            data = item.model_dump()
+            data["targets"] = [t.model_dump() for t in item.targets if t.name != name] + [target.model_dump()]
+            save_project(context, Project.model_validate(data))
+            typer.echo(f"Saved reviewed destination {name}; no Git remote was changed.")
+
+    @app.command("publish-plan")
+    def plan(ctx: typer.Context, project: str,
+             target: str = typer.Option(...), path: str = typer.Option("")):
+        """Prepare a reviewed manual command; do not create or push a hosted repository."""
+        context: Context = ctx.obj
+        with errors():
+            typer.echo(publication_plan(context.store.find(project), target, context.machine, path))
