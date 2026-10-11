@@ -19,8 +19,11 @@ app = typer.Typer(
 config_app = typer.Typer(name="config", help="Manage delta configuration.")
 app.add_typer(config_app, name="config")
 
-from delta.catalogue.cli import app as catalogue_app
+from delta.cli.catalogue import app as catalogue_app
 app.add_typer(catalogue_app, name="catalogue")
+
+from delta.cli.gui import register as register_gui
+register_gui(app)
 
 
 @app.command()

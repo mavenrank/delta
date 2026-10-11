@@ -1,6 +1,6 @@
 # ADR 0004: Browser UI and a bounded operation service
 
-Date: 2026-10-11. Status: proposed.
+Date: 2026-10-11. Status: accepted for localhost implementation.
 Proposal: [0003](../proposals/0003-browser-dashboard.md).
 
 ## Context
@@ -9,14 +9,16 @@ Delta has a working Python catalogue/CLI/TUI. The user wants a React/Vite/shadcn
 resource controls, project documentation and agent skills. A separate implementation of Git rules
 would drift from the sensitive/local/adopted policies.
 
-## Proposed decision
+## Decision
 
 - Add device-local folder rules independent of Git status and project category. Keep non-git-code
   local and excluded from portable exports by default. Effective permission uses the most restrictive
   project, folder and shared-store policy; lowering a folder restriction requires explicit review.
 - Keep the Python catalogue and Git operation modules as the source of behavior.
 - Add an optional FastAPI/ASGI web dependency and a TypeScript React/Vite frontend in web/.
-  The backend serves built assets; Node is required for frontend development/build, not normal use.
+  The backend serves built assets; Bun manages and runs frontend development/build, not normal use.
+  Python stays minor-pinned to 3.12 and uv manages environments/locked dependencies.
+  CLI commands live in src/delta/cli/, API code in src/delta/web/, and frontend code in web/.
   Retain the CLI and TUI.
 - Bind the first server to loopback only. Require local session/origin protections for state changes.
   Bundle assets; refuse arbitrary commands, unconstrained filesystem reads and implicit remote calls.

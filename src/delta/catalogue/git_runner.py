@@ -1,31 +1,13 @@
 from __future__ import annotations
 
 import os
-import subprocess
+from delta.core.runtime import git
 from pathlib import Path
 
 from delta.catalogue.models import validate_url
 
 
-def run(path: str | Path | None, *args: str, timeout: int = 30) -> str:
-    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
-               "-c", f"core.hooksPath={os.devnull}"]
-    if path is not None:
-        command += ["-C", str(path)]
-    command += list(args)
-    environment = os.environ.copy()
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    try:
-        result = subprocess.run(command, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=timeout, env=environment)
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError(f"Git operation timed out after {timeout}s") from exc
-    except OSError as exc:
-        raise ValueError(f"could not start Git: {exc}") from exc
-    if result.returncode:
-        raise ValueError(result.stderr.strip() or "Git operation failed")
-    return result.stdout.strip()
+run = git
 
 
 def root_check(path: str) -> None:

@@ -52,3 +52,10 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Respect POSIX case sensitivity and Windows path case rules.
 - [x] Verify foreign paths via model/store and CLI fixtures.
 - [x] Record resolution.
+
+## DELTA-009
+- [x] Route native readers through the shared Git environment with implicit fetching disabled.
+- [x] Bound concurrent Git processes, output and timeouts without interactive prompts.
+- [x] Verify an absent promisor blob stays unavailable to Delta inspection.
+- [x] Retain native CLI/TUI behavior and record resolution.
+

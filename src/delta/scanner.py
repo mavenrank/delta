@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-import subprocess
+from delta.core.runtime import git
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Iterator, Optional, TYPE_CHECKING
@@ -77,26 +77,11 @@ def scan_folders_streaming(folders: list[str]) -> Iterator[Repo]:
 
 def _git_root(path: str) -> tuple[bool, bool]:
     try:
-        result = subprocess.run(
-            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
-             "rev-parse", "--is-bare-repository"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        if result.returncode:
-            return False, False
-        if result.stdout.strip() == "true":
+        if git(path, "rev-parse", "--is-bare-repository", timeout=10) == "true":
             return True, True
-        top = subprocess.run(
-            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
-             "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        valid = top.returncode == 0 and (
-            os.path.normcase(os.path.realpath(top.stdout.strip()))
-            == os.path.normcase(os.path.realpath(path))
-        )
-        return valid, False
-    except (OSError, subprocess.TimeoutExpired):
+        top = git(path, "rev-parse", "--show-toplevel", timeout=10)
+        return os.path.normcase(os.path.realpath(top)) == os.path.normcase(os.path.realpath(path)), False
+    except ValueError:
         return False, False
 
 

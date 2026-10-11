@@ -68,3 +68,12 @@ Registering a server POSIX path on Windows can attach the current drive and coll
 foreign locations, rather than preserving the server path.
 History: 2026-10-11 — found while reviewing location --machine behavior.
 History: 2026-10-11 — resolved; foreign POSIX paths retain case and syntax without local Git probes; store and CLI fixtures pass.
+
+## DELTA-009: Local readers can lazily fetch missing objects
+Severity: high. Status: resolved.
+Observed: 2026-10-11.
+The native subprocess readers lacked GIT_NO_LAZY_FETCH, allowing Git to contact a promisor remote
+during object inspection in a partial clone. A local filtered-clone fixture confirms ordinary
+cat-file obtains an absent blob, while the corrected Delta reader refuses it.
+History: 2026-10-11 — shared runner disables lazy fetching; verified in tests.test_web.
+

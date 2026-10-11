@@ -7,6 +7,7 @@ from pathlib import Path
 from delta.catalogue.git_runner import clean_branch, fetch_url, root_check, run
 from delta.catalogue.models import Project, machine_id
 from delta.catalogue.policy import require
+from delta.core.runtime import operation_lock
 
 
 @dataclass
@@ -34,7 +35,7 @@ def checkout_path(project: Project, machine: str, path: str = "") -> str:
     return choices[0].path
 
 
-def fetch(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
+def _fetch(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
     require(project, "fetch")
     path = checkout_path(project, machine or machine_id(), path)
     root_check(path)
@@ -45,7 +46,7 @@ def fetch(project: Project, machine: str = "", path: str = "", apply: bool = Fal
     return Outcome("fetch", "done", f"fetched {project.upstream_remote}", path, fetched=True)
 
 
-def update(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
+def _update(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
     require(project, "update")
     if project.pin:
         raise ValueError("pinned source copies are not advanced automatically")
@@ -60,7 +61,7 @@ def update(project: Project, machine: str = "", path: str = "", apply: bool = Fa
     fetch_url(path, project.upstream_remote, project.upstream)
     if not apply:
         return Outcome("update", "planned", f"fetch {project.upstream_remote}; advance {branch} to {upstream} with --ff-only", path)
-    fetched = fetch(project, machine, path, apply=True)
+    fetched = _fetch(project, machine, path, apply=True)
     try:
         branch_now, head_now = clean_branch(path)
         if branch_now != branch or head_now != original:
@@ -113,3 +114,19 @@ def record(project: Project, machine: str, outcome: Outcome) -> None:
     if outcome.action == "update" and outcome.state in {"done", "current"}:
         checkout.last_update = stamp()
     checkout.last_error = outcome.message if outcome.state == "blocked" else ""
+
+
+def fetch(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
+    selected = checkout_path(project, machine or machine_id(), path)
+    if not apply:
+        return _fetch(project, machine, selected, False)
+    with operation_lock(selected):
+        return _fetch(project, machine, selected, True)
+
+
+def update(project: Project, machine: str = "", path: str = "", apply: bool = False) -> Outcome:
+    selected = checkout_path(project, machine or machine_id(), path)
+    if not apply:
+        return _update(project, machine, selected, False)
+    with operation_lock(selected):
+        return _update(project, machine, selected, True)

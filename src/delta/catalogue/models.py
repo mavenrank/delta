@@ -197,14 +197,45 @@ def classify(project: Project, category: Category, declassify: bool = False) -> 
     return Project.model_validate(data)
 
 
+class FolderRule(Record):
+    id: str = Field(default_factory=lambda: uuid4().hex[:12])
+    machine: str = Field(default_factory=machine_id, min_length=1)
+    path: str = Field(min_length=1)
+    label: str = ""
+    privacy: str = "standard"
+    exclude_export: bool = False
+
+    @field_validator("privacy")
+    @classmethod
+    def valid_privacy(cls, value):
+        if value not in {"standard", "local", "sensitive"}:
+            raise ValueError("invalid folder privacy")
+        return value
+
+
+class BranchNote(Record):
+    lifecycle: str = "not-set"
+    note: str = ""
+
+    @field_validator("lifecycle")
+    @classmethod
+    def valid_lifecycle(cls, value):
+        if value not in {"not-set", "active", "deprecated"}:
+            raise ValueError("invalid branch lifecycle")
+        return value
+
+
 class Catalogue(Record):
     schema_version: int = 1
     projects: list[Project] = Field(default_factory=list)
+    folder_rules: list[FolderRule] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def unique_records(self):
         if self.schema_version != 1:
             raise ValueError("unsupported catalogue schema version")
+        if len({r.id for r in self.folder_rules}) != len(self.folder_rules):
+            raise ValueError("duplicate folder rule ID")
         ids: set[str] = set()
         locations: set[tuple[str, str]] = set()
         for project in self.projects:

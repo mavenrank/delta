@@ -93,7 +93,7 @@ class Store:
 
     def portable(self) -> dict:
         from delta.catalogue.access import protected_ids
-        protected = protected_ids(self.catalogue)
+        protected = protected_ids(self.catalogue, for_export=True)
         projects = []
         for project in self.catalogue.projects:
             if project.id in protected or project.kind == Kind.UNCLASSIFIED:

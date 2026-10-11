@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import subprocess
+from delta.core.runtime import git
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -49,12 +49,8 @@ class StashEntry:
 
 def _run_git(path: str, *args: str) -> str:
     try:
-        result = subprocess.run(
-            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path, *args],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        return result.stdout.strip() if result.returncode == 0 else ""
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return git(path, *args, timeout=10)
+    except ValueError:
         return ""
 
 
