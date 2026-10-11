@@ -49,3 +49,18 @@ also assumed a nonexistent --no-open flag; the test now omits --open, preserving
 interface. CLI/TUI-worker/API concurrent-edit fixtures and catalogue-conflict retries pass;
 Git runs once. Frontend graph tests, formatting, TypeScript and production build pass.
 Final release/package/native-only checks are recorded below when complete.
+
+## Final verified outcome
+
+Released locally as 0.5.1. Full Python suite: 89 run, 88 passed, one Windows symlink
+privilege-dependent fixture skipped. Installed-wheel native-only subset: 62 run, 61 passed,
+one GUI-dependency test skipped as expected. No FastAPI/Uvicorn in that isolated Python
+3.12.13 environment; native CLI/help and missing-web-dependency diagnostics work.
+
+Wheel contains application/CLI/API modules and bundled JavaScript/CSS. Frontend: four graph
+tests passed; Prettier, TypeScript and Vite build passed. Frozen Bun installation changed no
+dependencies. Focused Ruff syntax/import/name checks and git diff --check passed.
+VERSION.txt, Python/package/uv metadata and frontend package are aligned at 0.5.1. YAML and
+SQLite formats need no migration. No real project discovery/remote action/publishing occurred.
+The pre-existing stash is retained; no branch was pushed and no tag/PR was created.
+Running servers import their version at startup; restart any old server to load this release.

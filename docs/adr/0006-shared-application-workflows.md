@@ -40,3 +40,12 @@ Application services are testable without UI frameworks or optional web dependen
 There is no data migration or frontend architecture change. Compatibility and policy tests
 must cover every adapter and command parameter; a CLI snapshot alone cannot verify behavior.
 Metadata write warnings need truthful presentation without claiming completed Git was undone.
+
+## Implementation outcome
+
+Implemented in 0.5.1. Complete CLI contract and adapter forwarding pass fixture checks.
+CLI, TUI-worker and queued API fetches preserve edits made during Git; bounded catalogue
+retry never repeats Git, and removed registration/recording failure is reported honestly.
+Full Python and installed-wheel native-only checks pass; the native environment has no
+web dependencies. GUI queue/evidence remains separate as decided. See
+[the option map](../cli/option-map.md) and [verification record](../conversations/2026-10-11-cli-refactor.md).

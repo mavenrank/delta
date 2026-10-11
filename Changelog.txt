@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-10-11
+
+### Fixed
+- Completed CLI/TUI/API Git operations now merge result fields into freshly loaded catalogue metadata.
+  Concurrent project names, notes, classification, review and destinations are preserved.
+- Retry catalogue revision/write-lock conflicts at most three times without replaying a Git operation.
+  If recording fails or the checkout registration/device changes, report completed Git work and the
+  recording warning separately; applied CLI commands return exit 1 for this warning.
+- Reload current policy for native previews and applied operations; preserve queued endpoint checks.
+- Reject API job remote/project/path fields that have no meaning for the selected action before admission.
+  Advertised branch listing continues to support an explicit remote without changing saved upstream.
+- Preserve omitted privacy/export restrictions during folder-rule edits and require explicit review to lower them.
+- Show native GUI startup configuration errors through the CLI's normal error handling.
+
+### Changed
+- Extract framework-free application context, folders, project workflows and typed operation coordination.
+  CLI, TUI and API now share these services; domain/native Git remain in catalogue/core.
+- Separate CLI configuration commands from root registration and remove TUI dependence on CLI helpers.
+- config show now displays the effective current-device roots/rules, catalogue, device, source root and session label.
+- Preserve all 0.5.0 command names, arguments, options/aliases/boolean pairs/defaults and enum choices,
+  including JSON output, preview/apply, explicit publication patches and compatibility imports.
+- Retain native-only CLI/TUI installation, GUI clone-path confinement, YAML/SQLite formats and existing queue limits.
+  Standalone commands still do not enter the GUI queue or use its process-local cooldown.
+
+### Documentation and verification
+- Add repository research, accepted proposal/ADR, conversation record and a complete CLI/TUI/API option map.
+- Capture the entire existing CLI parameter contract and add adapter-forwarding, local-Git concurrent-edit,
+  write-conflict/no-replay, policy, path/remote and framework-boundary regression coverage.
+- Record resolved DELTA-013/014 with verified remediation and retain previous issue and release history.
+- Verified 89 Python tests (88 passed, one Windows symlink fixture skipped), 62 installed-wheel native-only
+  tests (61 passed, one optional GUI test skipped), four frontend tests, type/build/format checks, frozen
+  Bun dependencies, focused lint and packaged native CLI/API/assets.
+
 ## [0.5.0] - 2026-10-11
 
 ### Added
