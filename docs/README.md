@@ -10,6 +10,8 @@
 - [Browser review: settings, device availability and project drawer](conversations/2026-10-11-browser-review.md)
 - [GUI implementation, React Router and shadcn](conversations/2026-10-11-gui-implementation.md)
 
+- [CLI application-layer refactor](conversations/2026-10-11-cli-refactor.md)
+
 ## Research
 
 - [Native Git and a local catalogue](research/0001-native-git-catalogue.md)
@@ -17,11 +19,15 @@
 - [Branch availability and remote evidence](research/0003-branch-availability.md)
 - [Bun and the local API](research/0004-bun-and-local-api.md)
 
+- [CLI application boundaries](research/0005-cli-application-boundaries.md)
+
 ## Proposals
 
 - [One catalogue across existing folders](proposals/0001-project-catalogue.md)
 - [Interactive catalogue and saved TUI integration](proposals/0002-interactive-catalogue.md)
 - [Minimal browser dashboard and bounded jobs](proposals/0003-browser-dashboard.md)
+
+- [Shared application services](proposals/0004-shared-application-services.md)
 
 ## Architecture decisions
 
@@ -30,6 +36,8 @@
 - [ADR 0003: Sensitive Git stores and device paths](adr/0003-sensitive-git-stores-and-device-paths.md)
 - [ADR 0004: Browser UI and bounded jobs](adr/0004-browser-ui-and-bounded-jobs.md)
 - [ADR 0005: Device and branch evidence](adr/0005-device-and-branch-evidence.md)
+
+- [ADR 0006: Shared application workflows](adr/0006-shared-application-workflows.md)
 
 [ISSUES.md](../ISSUES.md) records observed defects and history.
 [REMEDIATION.md](../REMEDIATION.md) checks only implemented, verified fixes.
