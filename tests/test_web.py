@@ -7,6 +7,7 @@ from pathlib import Path
 
 try:
     from fastapi.testclient import TestClient
+
     from delta.web.api import create_app
 except ModuleNotFoundError as exc:
     if exc.name not in {"fastapi", "starlette", "httpx"}:
@@ -78,6 +79,74 @@ class WebTests(unittest.TestCase):
         result = self.wait_job(response.json())
         self.assertNotIn(result["state"], {"queued", "running", "blocked"}, result)
         return result
+
+    def test_operation_result_preserves_edits_made_during_git(self):
+        from unittest.mock import patch
+
+        from delta.catalogue.operations import fetch as native_fetch
+
+        upstream = make_repo(self.root / "upstream")
+        copy = self.root / "copy"
+        git(self.root, "clone", str(upstream), str(copy))
+        project = self.add("source", path=copy, upstream=upstream)
+
+        def during(item, machine, path, apply):
+            result = native_fetch(item, machine, path, apply)
+            if apply:
+                store = Store(self.root / "catalogue.local.yaml")
+                current = classify(store.find(project), Category.SENSITIVE)
+                current.notes = "user edit during queued fetch"
+                store.replace(current)
+                store.save()
+            return result
+
+        with patch("delta.application.operations.fetch", side_effect=during) as native:
+            result = self.submit(action="fetch", project_id=project)
+        current = Store(self.root / "catalogue.local.yaml").find(project)
+        self.assertEqual(current.category, Category.SENSITIVE)
+        self.assertEqual(current.notes, "user edit during queued fetch")
+        self.assertTrue(current.checkouts[0].last_fetch)
+        self.assertTrue(result["result"]["metadata_recorded"])
+        self.assertEqual(sum(bool(call.args[3]) for call in native.call_args_list), 1)
+
+    def test_branch_listing_uses_requested_remote_without_changing_saved_upstream(self):
+        upstream = make_repo(self.root / "upstream")
+        other = make_repo(self.root / "other")
+        git(other, "branch", "other-only")
+        copy = self.root / "copy"
+        git(self.root, "clone", str(upstream), str(copy))
+        git(copy, "remote", "add", "backup", str(other))
+        project = self.add("source", path=copy, upstream=upstream)
+        head = git(copy, "rev-parse", "HEAD")
+        self.submit(
+            action="check-remote", project_id=project, path=str(copy), remote="backup"
+        )
+        detail = self.client.get(
+            "/api/projects/" + project, params={"path": str(copy), "remote": "backup"}
+        ).json()
+        self.assertIn("other-only", detail["evidence"]["advertisement"]["branches"])
+        self.assertEqual(detail["project"]["upstream_remote"], "origin")
+        self.assertEqual(git(copy, "rev-parse", "HEAD"), head)
+
+    def test_all_job_options_have_action_specific_semantics(self):
+        for payload in [
+            dict(action="fetch", project_id="x", remote="ignored"),
+            dict(action="update", project_id="x", remote="ignored"),
+            dict(action="clone", project_id="x", remote="ignored"),
+            dict(action="index", path="ignored"),
+            dict(action="index", project_id="ignored"),
+            dict(action="refresh", remote="ignored"),
+            dict(action="refresh", path="ignored"),
+            dict(action="fetch"),
+        ]:
+            with self.subTest(payload=payload):
+                self.assertEqual(
+                    self.client.post("/api/preview", json=payload).status_code, 422
+                )
+                self.assertEqual(
+                    self.client.post("/api/jobs", json=payload).status_code, 422
+                )
+        self.assertEqual(self.app.state.service.state.jobs(), [])
 
     def test_session_host_origin_and_typed_actions(self):
         self.assertEqual(

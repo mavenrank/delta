@@ -8,18 +8,12 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from delta.catalogue.models import (
-    Category,
-    Project,
-    Publication,
-    UpdateMode,
-    classify,
-)
+from delta.application import projects
+from delta.application.folders import index_projects
+from delta.catalogue.models import Category, Publication, UpdateMode
 from delta.catalogue.store import duplicate_candidates
-from delta.cli.context import Context, errors, open_context, save_project
+from delta.cli.context import Context, errors, open_context
 from delta.cli.operations import register
-from delta.persistence import atomic_write
-from delta.scanner import scan_folders_with_git_info
 
 app = typer.Typer(
     help="Classify, inspect and manage local projects.", no_args_is_help=True
@@ -46,19 +40,14 @@ def list_projects(
     json_output: bool = typer.Option(False, "--json"),
 ):
     context: Context = ctx.obj
-    projects = [
-        p
-        for p in context.store.catalogue.projects
-        if (not category or p.category == category)
-        and search.casefold() in p.search_text()
-    ]
+    items = projects.list_projects(context, search, category)
     if json_output:
         import json
 
-        typer.echo(json.dumps([p.model_dump(mode="json") for p in projects], indent=2))
+        typer.echo(json.dumps([p.model_dump(mode="json") for p in items], indent=2))
         return
     table = Table("ID", "Project", "Category", "Stage", "Copies", "Upstream")
-    for project in projects:
+    for project in items:
         table.add_row(
             Text(project.id),
             Text(project.name),
@@ -73,22 +62,8 @@ def list_projects(
 @app.command()
 def index(ctx: typer.Context):
     """Index configured folders in place; do not move, fetch or classify them."""
-    context: Context = ctx.obj
     with errors():
-        from delta.catalogue.discovery import index_repos
-
-        count = index_repos(
-            context.store,
-            scan_folders_with_git_info(
-                context.config.scan_folders
-                + [
-                    r.path
-                    for r in context.store.catalogue.folder_rules
-                    if r.machine.casefold() == context.machine.casefold()
-                ]
-            ),
-            context.machine,
-        )
+        count = index_projects(ctx.obj)
         typer.echo(
             f"Indexed {count} new projects in place; classifications remain unclassified."
         )
@@ -103,14 +78,16 @@ def add(
     path: str = typer.Option("", help="Optional checkout path on this device."),
     tags: str = typer.Option("", help="Comma-separated tags."),
 ):
-    context: Context = ctx.obj
     with errors():
-        project = classify(Project(name=name, upstream=upstream), category)
-        project.tags = [t.strip() for t in tags.split(",") if t.strip()]
-        if path:
-            context.store.add_location(project, path, context.machine)
-        save_project(context, project)
-        typer.echo(f"Added {project.id}: {project.name} ({project.category.value})")
+        item = projects.add_project(
+            ctx.obj,
+            name=name,
+            category=category,
+            upstream=upstream,
+            path=path,
+            tags=[t.strip() for t in tags.split(",") if t.strip()],
+        )
+        typer.echo(f"Added {item.id}: {item.name} ({item.category.value})")
 
 
 @app.command("classify")
@@ -122,10 +99,8 @@ def classify_project(
         False, help="Explicitly remove an existing sensitive policy."
     ),
 ):
-    context: Context = ctx.obj
     with errors():
-        item = classify(context.store.find(project), category, declassify)
-        save_project(context, item)
+        item = projects.classify_project(ctx.obj, project, category, declassify)
         typer.echo(f"{item.id}: {item.category.value}")
 
 
@@ -144,10 +119,7 @@ def set_metadata(
     tags: str | None = typer.Option(None),
     notes: str | None = typer.Option(None),
 ):
-    context: Context = ctx.obj
     with errors():
-        item = context.store.find(project)
-        data = item.model_dump()
         changes = dict(
             upstream=upstream,
             upstream_remote=remote,
@@ -157,10 +129,10 @@ def set_metadata(
             publication=publication,
             notes=notes,
         )
-        data.update({key: value for key, value in changes.items() if value is not None})
+        changes = {key: value for key, value in changes.items() if value is not None}
         if tags is not None:
-            data["tags"] = [t.strip() for t in tags.split(",") if t.strip()]
-        save_project(context, Project.model_validate(data))
+            changes["tags"] = [t.strip() for t in tags.split(",") if t.strip()]
+        item = projects.edit_project(ctx.obj, project, changes)
         typer.echo(f"Updated metadata for {item.id}")
 
 
@@ -169,26 +141,17 @@ def location(
     ctx: typer.Context, project: str, path: str, machine: str = typer.Option("")
 ):
     """Register another checkout without moving or cloning it."""
-    context: Context = ctx.obj
     with errors():
-        item = context.store.find(project)
-        context.store.add_location(
-            item,
-            path,
-            machine or context.machine,
-            local=not machine or machine.casefold() == context.machine.casefold(),
-        )
-        save_project(context, item)
+        item = projects.add_location(ctx.obj, project, path, machine)
         typer.echo(f"Registered checkout for {item.id}")
 
 
 @app.command()
 def show(ctx: typer.Context, project: str):
-    context: Context = ctx.obj
     with errors():
         typer.echo(
             yaml.safe_dump(
-                context.store.find(project).model_dump(mode="json"), sort_keys=False
+                ctx.obj.store.find(project).model_dump(mode="json"), sort_keys=False
             )
         )
 
@@ -196,18 +159,8 @@ def show(ctx: typer.Context, project: str):
 @app.command()
 def export(ctx: typer.Context, path: Path, overwrite: bool = typer.Option(False)):
     """Export classified, nonsensitive entries; omit device paths and notes."""
-    context: Context = ctx.obj
     with errors():
-        if path.expanduser().resolve() == context.store.path.resolve():
-            raise ValueError("export must not replace the live local catalogue")
-        if path.exists() and not overwrite:
-            raise ValueError("output exists; select another path or use --overwrite")
-        atomic_write(
-            path,
-            yaml.safe_dump(
-                context.store.portable(), sort_keys=False, allow_unicode=True
-            ),
-        )
+        projects.export_projects(ctx.obj, path, overwrite)
         typer.echo(
             "Exported portable metadata; sensitive/unclassified entries and device paths were omitted."
         )
@@ -216,11 +169,8 @@ def export(ctx: typer.Context, path: Path, overwrite: bool = typer.Option(False)
 @app.command("import")
 def import_projects(ctx: typer.Context, path: Path):
     """Add new IDs from a portable export; preserve existing entries."""
-    context: Context = ctx.obj
     with errors():
-        count = context.store.import_portable(path)
-        if count:
-            context.store.save()
+        count = projects.import_projects(ctx.obj, path)
         typer.echo(
             f"Imported {count} new projects; register device checkout paths separately."
         )
@@ -228,8 +178,7 @@ def import_projects(ctx: typer.Context, path: Path):
 
 @app.command()
 def duplicates(ctx: typer.Context):
-    context: Context = ctx.obj
-    groups = duplicate_candidates(context.store.catalogue)
+    groups = duplicate_candidates(ctx.obj.store.catalogue)
     for group in groups:
         typer.echo("Candidate group: " + ", ".join(f"{p.id} ({p.name})" for p in group))
     typer.echo(

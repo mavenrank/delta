@@ -1,46 +1,31 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 import threading
-from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from delta.application.context import Context, open_context
+from delta.application.folders import (
+    folder_listing,
+    index_projects,
+    save_folder,
+    set_source_root,
+)
+from delta.application.operations import (
+    OperationRequest,
+    prepare_operation,
+    run_operation,
+)
+from delta.application.projects import add_location, add_project, edit_project, revision
 from delta.catalogue.access import protected_ids, verify_access
-from delta.catalogue.discovery import index_repos
-from delta.catalogue.git_runner import fetch_url, root_check, run
-from delta.catalogue.models import (
-    BranchNote,
-    Category,
-    FolderRule,
-    Project,
-    classify,
-    machine_id,
-    path_key,
-)
-from delta.catalogue.operations import (
-    checkout_path,
-    clone,
-    fetch,
-    record,
-    stamp,
-    update,
-)
-from delta.catalogue.source import source_path
-from delta.catalogue.store import Store, catalogue_path, duplicate_candidates
-from delta.config import load
-from delta.scanner import scan_folders_with_git_info
+from delta.catalogue.git_runner import fetch_url, run
+from delta.catalogue.models import BranchNote, path_key
+from delta.catalogue.operations import checkout_path, stamp
+from delta.catalogue.store import duplicate_candidates
 from delta.web.evidence import inspect, optional, read_file
 from delta.web.jobs import Queue
 from delta.web.state import State
-
-
-def revision(project):
-    return hashlib.sha256(
-        json.dumps(project.model_dump(mode="json"), sort_keys=True).encode()
-    ).hexdigest()
 
 
 class Service:
@@ -48,12 +33,7 @@ class Service:
         self.config_path = config_path
         self.catalogue_override = catalogue_override
         self.lock = threading.RLock()
-        cfg = load(config_path)
-        self.path = (
-            Path(catalogue_override)
-            if catalogue_override
-            else catalogue_path(cfg, config_path)
-        )
+        self.path = open_context(config_path, catalogue_override).store.path
         self.state = State(
             Path(state_dir) / "web.sqlite3"
             if state_dir
@@ -61,9 +41,12 @@ class Service:
         )
         self.queue = Queue(self.state, self.execute, self.host)
 
+    def application_context(self):
+        return open_context(self.config_path, str(self.path))
+
     def context(self):
-        cfg = load(self.config_path)
-        return cfg, Store(self.path), cfg.machine or machine_id()
+        context = self.application_context()
+        return context.config, context.store, context.machine
 
     def snapshot_key(self, project, path):
         return f"snapshot:{project.id}:{path_key(path)}"
@@ -120,26 +103,7 @@ class Service:
         )
 
     def folders(self, cfg, store, machine):
-        rows = [r.model_dump() for r in store.catalogue.folder_rules]
-        registered = {
-            path_key(r["path"])
-            for r in rows
-            if r["machine"].casefold() == machine.casefold()
-        }
-        rows += [
-            dict(
-                id="",
-                path=p,
-                label=Path(p).name,
-                machine=machine,
-                privacy="standard",
-                exclude_export=False,
-                legacy=True,
-            )
-            for p in cfg.scan_folders
-            if path_key(p) not in registered
-        ]
-        return rows
+        return folder_listing(Context(store, cfg, self.config_path, machine))
 
     def refresh_one(self, project_id, path=""):
         cfg, store, machine, project, selected = self.project(project_id, path)
@@ -282,141 +246,37 @@ class Service:
 
     def add_location(self, project_id, data):
         with self.lock:
-            cfg, store, machine = self.context()
-            project = store.find(project_id)
-            store.add_location(
-                project,
-                data.path,
-                data.machine or machine,
-                local=not data.machine or data.machine.casefold() == machine.casefold(),
+            project = add_location(
+                self.application_context(), project_id, data.path, data.machine
             )
-            store.replace(project)
-            store.save()
             return dict(id=project.id)
 
     def source_root(self, path):
-        from delta.config import save
-
         with self.lock:
-            cfg = load(self.config_path)
-            cfg.source_root = str(Path(path).expanduser().absolute())
-            save(cfg, self.config_path)
-            return dict(source_root=cfg.source_root)
+            return dict(source_root=set_source_root(self.application_context(), path))
 
     def add_project(self, data):
         with self.lock:
-            cfg, store, machine = self.context()
-            project = classify(
-                Project(
-                    name=data.name,
-                    upstream=data.upstream,
-                    notes=data.notes,
-                    tags=data.tags,
-                ),
-                data.category,
-            )
-            if data.path:
-                store.add_location(
-                    project,
-                    data.path,
-                    data.machine or machine,
-                    local=not data.machine
-                    or data.machine.casefold() == machine.casefold(),
-                )
-            store.replace(project)
-            store.save()
+            project = add_project(self.application_context(), **data.model_dump())
             return dict(id=project.id)
 
     def edit_project(self, project_id, data):
         with self.lock:
-            cfg, store, machine = self.context()
-            project = store.find(project_id)
-            if data.revision != revision(project):
-                raise ValueError(
-                    "project changed since the form opened; refresh before saving"
-                )
-            project = classify(project, data.category, data.declassify)
-            values = project.model_dump()
-            values.update(
-                data.model_dump(exclude={"category", "declassify", "revision"})
+            project = edit_project(
+                self.application_context(),
+                project_id,
+                data.model_dump(exclude={"category", "declassify", "revision"}),
+                category=data.category,
+                declassify=data.declassify,
+                expected_revision=data.revision,
             )
-            updated = Project.model_validate(values)
-            if updated.category != data.category or (
-                data.category
-                in {
-                    Category.LOCAL,
-                    Category.SENSITIVE,
-                    Category.UNCLASSIFIED,
-                    Category.REFERENCE,
-                }
-                and updated.publication.value != "local"
-            ):
-                raise ValueError(
-                    "publication stage conflicts with the explicit classification; choose the intended category"
-                )
-            if updated.sensitive and updated.targets:
-                raise ValueError(
-                    "remove publication targets before making this entry sensitive"
-                )
-            store.replace(updated)
-            store.save()
-            return dict(id=updated.id)
+            return dict(id=project.id)
 
     def add_folder(self, data, rule_id=""):
         with self.lock:
-            cfg, store, machine = self.context()
-            path = str(Path(data.path).expanduser().absolute())
-            old = next(
-                (r for r in store.catalogue.folder_rules if r.id == rule_id), None
-            )
-            if rule_id and not old:
-                raise ValueError("folder rule is missing")
-            if old and (
-                old.path != path or old.machine.casefold() != machine.casefold()
-            ):
-                raise ValueError(
-                    "edit restrictions in place; add a separate rule for another folder/device"
-                )
-            privacy = data.privacy or (
-                "local" if Path(path).name.casefold() == "non-git-code" else "standard"
-            )
-            exclude = (
-                data.exclude_export
-                if data.exclude_export is not None
-                else privacy in {"local", "sensitive"}
-            )
-            levels = {"standard": 0, "local": 1, "sensitive": 2}
-            if (
-                old
-                and (
-                    levels[privacy] < levels[old.privacy]
-                    or (old.exclude_export and not exclude)
-                )
-                and not data.review_relax
-            ):
-                raise ValueError(
-                    "explicit review is required to lower folder restrictions"
-                )
-            if any(
-                r.id != rule_id
-                and r.machine.casefold() == machine.casefold()
-                and path_key(r.path) == path_key(path)
-                for r in store.catalogue.folder_rules
-            ):
-                raise ValueError("folder already has a rule")
-            rule = FolderRule(
-                path=path,
-                label=data.label or Path(path).name,
-                privacy=privacy,
-                exclude_export=exclude,
-                machine=machine,
-                **({"id": rule_id} if old else {}),
-            )
-            store.catalogue.folder_rules = [
-                r for r in store.catalogue.folder_rules if r.id != rule_id
-            ] + [rule]
-            store.save()
-            return rule.model_dump()
+            return save_folder(
+                self.application_context(), **data.model_dump(), rule_id=rule_id
+            ).model_dump()
 
     def branch_note(self, project_id, path, name, note):
         cfg, store, machine, project, selected = self.project(project_id, path)
@@ -435,34 +295,25 @@ class Service:
         )
         return note.model_dump()
 
+    def operation_request(self, data):
+        return OperationRequest(
+            action=data.action,
+            project=data.project_id,
+            path=data.path,
+            remote=data.remote,
+        )
+
     def job_path(self, data):
-        cfg, store, machine = self.context()
-        project = store.find(data.project_id)
-        if data.action == "clone":
-            selected = (
-                str(Path(data.path).expanduser().absolute())
-                if data.path
-                else str(source_path(cfg.source_root, project.upstream, project.name))
-            )
-            allowed_roots = [
-                str(Path(cfg.source_root).expanduser().absolute()),
-                *cfg.scan_folders,
-                *(
-                    r.path
-                    for r in store.catalogue.folder_rules
-                    if r.machine.casefold() == machine.casefold()
-                ),
-            ]
-            if not any(
-                Path(selected).resolve().is_relative_to(Path(r).expanduser().resolve())
-                for r in allowed_roots
-            ):
-                raise ValueError(
-                    "clone destination must be under a registered folder or the source-library root"
-                )
+        context = self.application_context()
+        if data.action == "refresh":
+            project = context.store.find(data.project_id)
+            selected = checkout_path(project, context.machine, data.path)
         else:
-            selected = checkout_path(project, machine, data.path)
-        return cfg, store, machine, project, selected
+            prepared = prepare_operation(
+                context, self.operation_request(data), confine_clone=True
+            )
+            project, selected = prepared.project, prepared.path
+        return context.config, context.store, context.machine, project, selected
 
     def preview(self, data):
         if data.action in {"refresh", "index"}:
@@ -470,21 +321,9 @@ class Service:
                 state="planned",
                 message="read local state and index only when requested",
             )
-        cfg, store, machine, project, path = self.job_path(data)
-        verify_access(store.catalogue, project, machine, data.action, path)
-        if data.action == "check-remote":
-            root_check(path)
-            url = fetch_url(path, data.remote or project.upstream_remote)
-            return dict(
-                state="planned",
-                message=f"list branches advertised by {data.remote or project.upstream_remote}: {url}",
-            )
-        outcome = (
-            clone(project, Path(path))
-            if data.action == "clone"
-            else (fetch if data.action == "fetch" else update)(project, machine, path)
-        )
-        return asdict(outcome)
+        return run_operation(
+            self.application_context(), self.operation_request(data), confine_clone=True
+        ).payload()
 
     def submit(self, data):
         self.preview(data)
@@ -525,20 +364,8 @@ class Service:
         if action in {"refresh", "index"}:
             cfg, store, machine = self.context()
             if action == "index":
-                roots = list(
-                    dict.fromkeys(
-                        cfg.scan_folders
-                        + [
-                            r.path
-                            for r in store.catalogue.folder_rules
-                            if r.machine.casefold() == machine.casefold()
-                        ]
-                    )
-                )
-                repos = scan_folders_with_git_info(roots)
                 with self.lock:
-                    cfg, store, machine = self.context()
-                    count = index_repos(store, repos, machine)
+                    count = index_projects(self.application_context())
                 return dict(
                     state="done",
                     message=f"indexed {count} new entries in place; classify them before remote actions",
@@ -576,75 +403,30 @@ class Service:
             )
         from types import SimpleNamespace
 
-        data = SimpleNamespace(**job)
-        cfg, store, machine, project, path = self.job_path(data)
-        verify_access(store.catalogue, project, machine, action, path)
-        current_url = (
-            project.upstream
-            if action == "clone"
-            else fetch_url(path, job["remote"] or project.upstream_remote)
+        request = self.operation_request(SimpleNamespace(**job))
+        result = run_operation(
+            self.application_context(),
+            request,
+            apply=True,
+            expected_url=job.get("expected_url"),
+            confine_clone=True,
         )
-        if current_url != job.get("expected_url"):
-            raise ValueError(
-                "remote endpoint changed while queued; review and resubmit the action"
-            )
-        before = (
-            optional(path, "rev-parse", "--verify", "HEAD")
-            if Path(path).exists()
-            else ""
-        )
-        if action == "check-remote":
-            root_check(path)
-            remote = job["remote"] or project.upstream_remote
-            url = fetch_url(path, remote)
-            output = run(path, "ls-remote", "--heads", "--", remote, timeout=120)
-            branches = {}
-            for line in output.splitlines():
-                tip, ref = line.split("\t", 1)
-                if not re.fullmatch(r"[0-9a-f]{40,64}", tip) or not ref.startswith(
-                    "refs/heads/"
-                ):
-                    raise ValueError("remote returned an invalid branch listing")
-                branches[ref.removeprefix("refs/heads/")] = tip
-            if len(branches) > 2000:
-                raise ValueError(
-                    "remote has more than 2000 branches; listing was not cached"
-                )
+        path = result.outcome.path
+        if result.advertisement is not None:
+            advertisement = result.advertisement
+            remote = advertisement["remote"]
             self.state.set(
-                f"advertised:{project.id}:{path_key(path)}:{remote}",
-                dict(
-                    url=url, branches=branches, checked=stamp(), command_completed=True
-                ),
+                f"advertised:{job['project_id']}:{path_key(path)}:{remote}",
+                advertisement,
             )
-            return dict(
-                state="done",
-                message=f"listed {len(branches)} advertised branches; no objects or files downloaded",
-                before=before,
-                after=before,
-            )
-        outcome = (
-            clone(project, Path(path), True)
-            if action == "clone"
-            else (fetch if action == "fetch" else update)(project, machine, path, True)
-        )
-        # Merge only operation timestamps into freshly loaded metadata; never overwrite a concurrent classification.
-        with self.lock:
-            cfg, store, machine = self.context()
-            fresh = store.find(project.id)
-            if action == "clone":
-                store.add_location(fresh, path, machine)
-            record(fresh, machine, outcome)
-            store.replace(fresh)
-            store.save()
-        try:
-            self.refresh_one(project.id, path)
-        except (ValueError, OSError):
-            outcome.message += "; local preview unavailable, inspect the copy"
-        return dict(
-            **asdict(outcome),
-            before=before,
-            after=optional(path, "rev-parse", "--verify", "HEAD"),
-        )
+        else:
+            try:
+                self.refresh_one(job["project_id"], path)
+            except (ValueError, OSError):
+                result.outcome.message += (
+                    "; local preview unavailable, inspect the copy"
+                )
+        return result.payload()
 
     def file(self, project_id, path, relative):
         _, _, _, _, selected = self.project(project_id, path)

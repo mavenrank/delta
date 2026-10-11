@@ -183,3 +183,13 @@ uv run python -m unittest discover -s tests -v
 
 Browser UI, job scheduling/resource controls, hosted issue/PR integrations and documentation/skill
 browsing are proposed follow-ups. The current TUI and CLI perform operations directly.
+
+## Shared application services (0.5.1)
+
+CLI, TUI and API now share framework-free application workflows. Existing commands/options
+are unchanged; [the complete option map](cli/option-map.md) explains each destination.
+`config show` includes effective current-device folder rules, catalogue path and source root.
+Completed Git actions merge result fields into fresh metadata and preserve concurrent edits.
+A recording failure is reported separately; inspect the result rather than rerunning Git blindly.
+The browser queue cooldown/history still belongs to its server process. Native commands use
+the shared Git-store locks and their own bounded process budget. No data migration is needed.

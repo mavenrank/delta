@@ -1,6 +1,6 @@
 # Development records
 
-[Usage guide](usage.md) · [GUI guide](gui/usage.md) · [Browser mockup](mockups/catalogue/index.html) ·
+[Usage guide](usage.md) · [CLI option map](cli/option-map.md) · [GUI guide](gui/usage.md) · [Browser mockup](mockups/catalogue/index.html) ·
 [Project setup prompt](templates/project-setup-prompt.md)
 
 ## Conversations

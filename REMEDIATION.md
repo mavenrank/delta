@@ -76,3 +76,16 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Reject conflicts without replacing the stored project.
 - [x] Constrain reusable publication controls to applicable categories.
 - [x] Verify the regression and record the outcome.
+
+## DELTA-013
+- [x] Share result recording between CLI, TUI and API.
+- [x] Preserve concurrent edits and detect changed checkout registrations.
+- [x] Retry only catalogue conflicts; verify Git runs once.
+- [x] Report completed Git work truthfully when metadata recording fails.
+- [x] Verify CLI, TUI-worker and queued API fixtures and record resolution.
+
+## DELTA-014
+- [x] Define typed operation-specific option semantics.
+- [x] Reject ignored job fields before native Git or queue admission.
+- [x] Preserve supported remote-listing and every existing CLI option.
+- [x] Verify option forwarding and record resolution.

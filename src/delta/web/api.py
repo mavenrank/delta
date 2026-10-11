@@ -9,8 +9,9 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from delta.application.projects import portable_yaml
 from delta.catalogue.models import (
     REVIEW_ITEMS,
     BranchNote,
@@ -77,6 +78,24 @@ class Job(Input):
     project_id: str = ""
     path: str = ""
     remote: str = ""
+
+    @model_validator(mode="after")
+    def supported_options(self):
+        if self.action == "index" and (self.project_id or self.path or self.remote):
+            raise ValueError("index does not accept a project, checkout or remote")
+        if self.action == "refresh":
+            if self.remote:
+                raise ValueError("refresh is local and does not accept a remote")
+            if self.path and not self.project_id:
+                raise ValueError("select a project for checkout refresh")
+        elif self.action != "index":
+            if not self.project_id:
+                raise ValueError("select a project")
+            if self.remote and self.action != "check-remote":
+                raise ValueError(
+                    "remote selection is only supported for check-remote; fetch/update use the saved upstream"
+                )
+        return self
 
 
 class QueueSettings(Input):
@@ -237,11 +256,7 @@ def create_app(
 
     @app.get("/api/export", response_class=PlainTextResponse)
     def export():
-        import yaml
-
-        return yaml.safe_dump(
-            service.context()[1].portable(), sort_keys=False, allow_unicode=True
-        )
+        return portable_yaml(service.application_context())
 
     @app.get("/api/host-mappings")
     def host_mappings():

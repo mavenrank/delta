@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import typer
 
+from delta.cli.context import errors
+
 
 def register(app):
     @app.command()
@@ -25,9 +27,14 @@ def register(app):
             raise typer.Exit(2) from exc
         url = f"http://127.0.0.1:{port}"
         typer.echo(f"Delta GUI: {url} (this device only)")
-        api = create_app(
-            config, catalogue, state_dir, port, "http://127.0.0.1:5173" if dev else ""
-        )
+        with errors():
+            api = create_app(
+                config,
+                catalogue,
+                state_dir,
+                port,
+                "http://127.0.0.1:5173" if dev else "",
+            )
         if open_browser:
             import threading
             import webbrowser

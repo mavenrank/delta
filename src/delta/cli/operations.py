@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import typer
 
-from delta.catalogue.access import verify_access
-from delta.catalogue.models import REVIEW_ITEMS, Project, PublishTarget, UpdateMode
-from delta.catalogue.operations import clone, fetch, record, update
-from delta.catalogue.publication import publication_plan
-from delta.catalogue.source import source_path
-from delta.cli.context import Context, errors, open_context, save_project
+from delta.application.operations import OperationRequest, run_operation
+from delta.application.projects import set_review, set_target
+from delta.catalogue.models import UpdateMode
+from delta.cli.context import Context, errors
 
 
 def register(app: typer.Typer) -> None:
@@ -20,30 +16,17 @@ def register(app: typer.Typer) -> None:
         path: str = typer.Option(""),
         apply: bool = typer.Option(False, help="Perform the displayed operation."),
     ):
-        context: Context = ctx.obj
         with errors():
-            item = context.store.find(project)
-            destination = (
-                Path(path).expanduser().absolute()
-                if path
-                else source_path(context.config.source_root, item.upstream, item.name)
+            result = run_operation(
+                ctx.obj,
+                OperationRequest(action="clone", project=project, path=path),
+                apply=apply,
             )
-            context.store.check_location(item, str(destination), context.machine)
-            verify_access(
-                context.store.catalogue,
-                item,
-                context.machine,
-                "clone",
-                str(destination),
-            )
-            outcome = clone(item, destination, apply)
-            if apply:
-                context.store.add_location(item, str(destination), context.machine)
-                record(item, context.machine, outcome)
-                save_project(context, item)
-            typer.echo(f"{outcome.state}: {outcome.message}")
+            typer.echo(f"{result.outcome.state}: {result.outcome.message}")
             if not apply:
                 typer.echo("Preview only. Add --apply to clone.")
+            if not result.metadata_recorded:
+                raise typer.Exit(1)
 
     def managed(
         ctx: typer.Context,
@@ -72,32 +55,19 @@ def register(app: typer.Typer) -> None:
                     typer.echo(f"{item.id}: skipped (batch update not enabled)")
                     continue
                 try:
-                    current = (
-                        open_context(context.config_path, str(context.store.path))
-                        if apply
-                        else context
+                    result = run_operation(
+                        context,
+                        OperationRequest(action=action, project=item.id, path=path),
+                        apply=apply,
+                        require_batch_opt_in=action == "update" and all_projects,
                     )
-                    item = current.store.find(item.id)
-                    if (
-                        action == "update"
-                        and all_projects
-                        and item.update != UpdateMode.FF_ONLY
-                    ):
-                        typer.echo(
-                            f"{item.id}: skipped (batch update no longer enabled)"
-                        )
-                        continue
-                    verify_access(
-                        current.store.catalogue, item, current.machine, action, path
+                    typer.echo(
+                        f"{item.id}: {result.outcome.state}: {result.outcome.message}"
                     )
-                    outcome = (fetch if action == "fetch" else update)(
-                        item, current.machine, path, apply
+                    failures += (
+                        result.outcome.state == "blocked"
+                        or not result.metadata_recorded
                     )
-                    if apply:
-                        record(item, current.machine, outcome)
-                        save_project(current, item)
-                    typer.echo(f"{item.id}: {outcome.state}: {outcome.message}")
-                    failures += outcome.state == "blocked"
                 except ValueError as exc:
                     failures += 1
                     typer.echo(f"{item.id}: blocked: {exc}")
@@ -137,16 +107,8 @@ def register(app: typer.Typer) -> None:
         checkpoint: str,
         done: bool = typer.Option(True, "--done/--pending"),
     ):
-        context: Context = ctx.obj
         with errors():
-            if checkpoint not in REVIEW_ITEMS:
-                raise ValueError(
-                    "checkpoint must be one of: " + ", ".join(REVIEW_ITEMS)
-                )
-            item = context.store.find(project)
-            data = item.model_dump()
-            data["review"][checkpoint] = done
-            save_project(context, Project.model_validate(data))
+            set_review(ctx.obj, project, checkpoint, done)
             typer.echo(f"{checkpoint}: {'complete' if done else 'pending'}")
 
     @app.command("target")
@@ -160,17 +122,10 @@ def register(app: typer.Typer) -> None:
         ),
         remote: str = typer.Option("origin"),
     ):
-        context: Context = ctx.obj
         with errors():
-            item = context.store.find(project)
-            if item.sensitive:
-                raise ValueError("sensitive projects do not accept publication targets")
-            target = PublishTarget(name=name, url=url, account=account, remote=remote)
-            data = item.model_dump()
-            data["targets"] = [
-                t.model_dump() for t in item.targets if t.name != name
-            ] + [target.model_dump()]
-            save_project(context, Project.model_validate(data))
+            set_target(
+                ctx.obj, project, name=name, url=url, account=account, remote=remote
+            )
             typer.echo(f"Saved reviewed destination {name}; no Git remote was changed.")
 
     @app.command("publish-plan")
@@ -181,10 +136,11 @@ def register(app: typer.Typer) -> None:
         path: str = typer.Option(""),
     ):
         """Prepare a reviewed manual command; do not create or push a hosted repository."""
-        context: Context = ctx.obj
         with errors():
-            item = context.store.find(project)
-            verify_access(
-                context.store.catalogue, item, context.machine, "publish-plan", path
+            result = run_operation(
+                ctx.obj,
+                OperationRequest(
+                    action="publish-plan", project=project, path=path, target=target
+                ),
             )
-            typer.echo(publication_plan(item, target, context.machine, path))
+            typer.echo(result.outcome.message)

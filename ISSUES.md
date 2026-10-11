@@ -102,3 +102,23 @@ each other without a validation error.
 History: 2026-10-11 — reject conflicting category/publication metadata before saving and constrain
 the form's publication choices. The regression verifies rejection, retained local category and
 continued denial of network operations.
+
+## DELTA-013: Completed native operations can fail while saving stale metadata
+Severity: medium. Status: resolved.
+Observed: 2026-10-11 during CLI/app architecture review.
+CLI/TUI previously saved the Store loaded before Git ran. A concurrent catalogue edit
+causes the optimistic revision guard to reject that save after Git has completed. The
+operation result and timestamps are then missing, although the user's edit is protected.
+History: 2026-10-11 — application services now reload and merge result fields; fixture
+regressions verify concurrent CLI/TUI/API edits survive; result writes retry without repeating Git. No completed Git action is replayed.
+
+## DELTA-014: API job options can be accepted without affecting the operation
+Severity: medium. Status: resolved.
+Observed: 2026-10-11 during operation adapter audit.
+The API Job.remote field previously accepted an alternate remote for fetch/update/clone,
+but those operations used saved project metadata. Index also accepted project/path fields
+that were ignored. This makes accepted requests misleading.
+History: 2026-10-11 — reject unsupported action/option combinations before queue admission;
+valid check-remote selection remains supported. API rejection, alternate-remote listing and the full CLI contract/forwarding fixtures pass.
+
+History: 2026-10-11 — both corrections verified with temporary local repositories; no user project was scanned or contacted.

@@ -4,8 +4,8 @@ import time
 
 from textual.message import Message
 
-from delta.catalogue.models import machine_id
-from delta.catalogue.store import Store, catalogue_path
+from delta.application.context import context_for_config
+from delta.application.folders import discovery_roots
 from delta.config import Config
 from delta.scanner import Repo, scan_folders_streaming
 
@@ -37,20 +37,9 @@ def run_scan_streaming(
     count = 0
     batch = []
     try:
-        store = Store(catalogue_path(config, config_path))
-        machine = config.machine or machine_id()
-        folders = list(config.scan_folders)
-        folders.extend(
-            r.path
-            for r in store.catalogue.folder_rules
-            if r.machine.casefold() == machine.casefold()
-        )
-        folders.extend(
-            c.path
-            for p in store.catalogue.projects
-            for c in p.checkouts
-            if c.machine.casefold() == machine.casefold()
-        )
+        context = context_for_config(config, config_path)
+        store, machine = context.store, context.machine
+        folders = discovery_roots(context, include_registered=True)
         for repo in scan_folders_streaming(folders):
             repo.project = store.by_path(repo.path, machine)
             count += 1

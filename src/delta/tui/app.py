@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import Optional
-
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.widgets import Static
 
-from delta.catalogue.cli_context import open_context
+from delta.application.context import open_context
 from delta.catalogue.models import Category
 from delta.config import Config
 from delta.scanner import Repo
@@ -38,7 +36,7 @@ class DeltaApp(App):
         self.adding = False
         self.add_text = ""
         self.scan_time = 0.0
-        self.error: Optional[str] = None
+        self.error: str | None = None
         self.scanning = False
         self.sort_mode = "name"
         self.category_filter: Category | None = None

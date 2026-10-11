@@ -8,17 +8,23 @@ from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Select, Static
 
-from delta.catalogue.cli_context import Context, open_context, save_project
-from delta.catalogue.access import verify_access
-from delta.catalogue.operations import Outcome, clone, fetch, record, update
-from delta.catalogue.publication import publication_plan
+from delta.application.context import Context
+from delta.application.operations import OperationRequest, run_operation
+from delta.catalogue.operations import Outcome
 from delta.catalogue.source import source_path
 
 
 class OperationFinished(Message):
-    def __init__(self, generation: int, apply: bool, outcome: Outcome | None, error: str):
+    def __init__(
+        self, generation: int, apply: bool, outcome: Outcome | None, error: str
+    ):
         super().__init__()
-        self.generation, self.apply, self.outcome, self.error = generation, apply, outcome, error
+        self.generation, self.apply, self.outcome, self.error = (
+            generation,
+            apply,
+            outcome,
+            error,
+        )
 
 
 class OperationScreen(ModalScreen[bool]):
@@ -40,30 +46,63 @@ class OperationScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         project = self.context.store.find(self.project_id)
-        labels = {"clone": "Download source", "fetch": "Fetch history",
-                  "update": "Update source files", "publish-plan": "Prepare publication plan"}
+        labels = {
+            "clone": "Download source",
+            "fetch": "Fetch history",
+            "update": "Update source files",
+            "publish-plan": "Prepare publication plan",
+        }
         with Vertical(id="operation-form"):
             yield Static(f"{labels[self.action]} — {project.name}", markup=False)
             if self.action == "clone":
                 current = project.checkout(self.context.machine)
-                destination = current.path if current and not Path(current.path).exists() else str(
-                    source_path(self.context.config.source_root, project.upstream, project.name))
+                destination = (
+                    current.path
+                    if current and not Path(current.path).exists()
+                    else str(
+                        source_path(
+                            self.context.config.source_root,
+                            project.upstream,
+                            project.name,
+                        )
+                    )
+                )
                 yield Input(destination, id="operation-path")
             else:
-                paths = [(c.path, c.path) for c in project.checkouts
-                         if c.machine.casefold() == self.context.machine.casefold()]
-                yield Select(paths or [("No checkout on this device", "")],
-                             allow_blank=False, value=paths[0][1] if paths else "", id="operation-checkout")
+                paths = [
+                    (c.path, c.path)
+                    for c in project.checkouts
+                    if c.machine.casefold() == self.context.machine.casefold()
+                ]
+                yield Select(
+                    paths or [("No checkout on this device", "")],
+                    allow_blank=False,
+                    value=paths[0][1] if paths else "",
+                    id="operation-checkout",
+                )
             if self.action == "publish-plan":
                 targets = [(t.name, t.name) for t in project.targets]
-                yield Select(targets or [("No saved publication target", "")],
-                             allow_blank=False, value=targets[0][1] if targets else "", id="operation-target")
-            yield Static("Reading current policy and local state...", id="operation-result", markup=False)
+                yield Select(
+                    targets or [("No saved publication target", "")],
+                    allow_blank=False,
+                    value=targets[0][1] if targets else "",
+                    id="operation-target",
+                )
+            yield Static(
+                "Reading current policy and local state...",
+                id="operation-result",
+                markup=False,
+            )
             with Horizontal(id="operation-buttons"):
                 yield Button("Back", id="operation-close")
                 yield Button("Preview", id="operation-preview")
                 if self.action != "publish-plan":
-                    yield Button(labels[self.action], id="operation-run", variant="primary", disabled=True)
+                    yield Button(
+                        labels[self.action],
+                        id="operation-run",
+                        variant="primary",
+                        disabled=True,
+                    )
 
     def on_mount(self) -> None:
         self._start(False)
@@ -73,39 +112,47 @@ class OperationScreen(ModalScreen[bool]):
             return
         self._generation += 1
         generation = self._generation
-        path = (self.query_one("#operation-path", Input).value if self.action == "clone"
-                else str(self.query_one("#operation-checkout", Select).value))
-        target = str(self.query_one("#operation-target", Select).value) if self.action == "publish-plan" else ""
+        path = (
+            self.query_one("#operation-path", Input).value
+            if self.action == "clone"
+            else str(self.query_one("#operation-checkout", Select).value)
+        )
+        target = (
+            str(self.query_one("#operation-target", Select).value)
+            if self.action == "publish-plan"
+            else ""
+        )
         self._applying = apply
-        self.query_one("#operation-result", Static).update("Performing operation..." if apply else "Checking local state...")
+        self.query_one("#operation-result", Static).update(
+            "Performing operation..." if apply else "Checking local state..."
+        )
         if self.action != "publish-plan":
             self.query_one("#operation-run", Button).disabled = True
         self.query_one("#operation-close", Button).disabled = apply
         self.query_one("#operation-preview", Button).disabled = apply
-        self.run_worker(lambda: self._perform(path, target, generation, apply), thread=True,
-                        group="operation", exclusive=True, exit_on_error=False)
+        self.run_worker(
+            lambda: self._perform(path, target, generation, apply),
+            thread=True,
+            group="operation",
+            exclusive=True,
+            exit_on_error=False,
+        )
 
     def _perform(self, path: str, target: str, generation: int, apply: bool) -> None:
         outcome = None
         error = ""
         try:
-            context = open_context(self.context.config_path, str(self.context.store.path))
-            project = context.store.find(self.project_id)
-            verify_access(context.store.catalogue, project, context.machine, self.action, path)
-            if self.action == "clone":
-                destination = Path(path).expanduser().absolute()
-                context.store.check_location(project, str(destination), context.machine)
-                outcome = clone(project, destination, apply)
-                if apply:
-                    context.store.add_location(project, str(destination), context.machine)
-            elif self.action == "publish-plan":
-                outcome = Outcome("publish-plan", "planned",
-                                  publication_plan(project, target, context.machine, path))
-            else:
-                outcome = (fetch if self.action == "fetch" else update)(project, context.machine, path, apply)
-            if apply:
-                record(project, context.machine, outcome)
-                save_project(context, project)
+            result = run_operation(
+                self.context,
+                OperationRequest(
+                    action=self.action,
+                    project=self.project_id,
+                    path=path,
+                    target=target,
+                ),
+                apply=apply,
+            )
+            outcome = result.outcome
         except (ValueError, OSError) as exc:
             error = str(exc)
         self.post_message(OperationFinished(generation, apply, outcome, error))
@@ -121,11 +168,15 @@ class OperationScreen(ModalScreen[bool]):
         else:
             message = f"{event.outcome.state}: {event.outcome.message}"
             if not event.apply and self.action != "publish-plan":
-                message += "\n\nPreview only. Use the action button to perform this operation."
+                message += (
+                    "\n\nPreview only. Use the action button to perform this operation."
+                )
             self.changed |= event.apply and event.outcome.state != "blocked"
         self.query_one("#operation-result", Static).update(message)
         if self.action != "publish-plan":
-            self.query_one("#operation-run", Button).disabled = bool(event.error or event.apply)
+            self.query_one("#operation-run", Button).disabled = bool(
+                event.error or event.apply
+            )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "operation-close":
