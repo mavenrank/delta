@@ -1,0 +1,55 @@
+# 2026-10-11: Local project catalogue
+
+## Context carried from the conversation
+
+Projects are spread across GitHub, Codeberg, Repos and non-git-code folders.
+The user wants native Windows operation, a lightweight manager, multiple remotes/accounts/computers,
+and eventual homelab hosting. Docker and Forgejo installation are deferred.
+
+The user described five cases:
+1. Owned repositories intended for public release.
+2. Other people's repositories retained as a source library.
+3. Owned repositories currently tracked only in local Git.
+4. Adopted projects requiring careful review before publishing to the user's account.
+5. Highly sensitive repositories whose tracking must stay local.
+
+A local dashboard with search, status, remotes and duplicate candidates was selected.
+Delta is the existing Python/Textual/Typer scanner, so its implementation is reused.
+
+## Authorization and development requirements
+
+Earlier work was read-only. On this date the user annotated the catalogue recommendation with
+"lets do it" and requested implementation with the following development workflow:
+- First inspect Delta for uncommitted work.
+- Keep research, proposals and ADRs, and record development conversations.
+- Use short conventional commits and coherent batches.
+- Follow SemVer with Changelog.txt and VERSION.txt.
+- Keep an issue-only tracker and separate checkbox remediation history.
+- Mark only the remediation items actually fixed; leave unfinished items visible.
+
+This authorizes development and local commits in Delta. It does not authorize publishing repositories,
+moving the existing project folders, applying saved stashes or classifying private projects by guesswork.
+
+## Initial inspection
+
+- Branch: main. HEAD: 37e9425, "feat: add repository details and faster scanning".
+- No staged, unstaged or untracked changes.
+- One saved stash: "WIP: TUI detail panel + sorting (stashed before CLI rewrite)".
+  It changes app.py, footer.py, input_handler.py, renderer.py and repo_list.py.
+  It was inspected for overlap and will remain untouched.
+- main has no configured tracking branch; this inspection does not establish remote freshness.
+- VERSION.txt and historical changelog say 0.3.0; package, CLI and header say 0.2.0.
+- No existing docs directory or AGENTS.md was found.
+- Existing tools: Python 3.12, Textual, Typer, Pydantic, PyYAML and native Git.
+
+## Decisions
+
+See [proposal 0001](../proposals/0001-project-catalogue.md) and
+[ADR 0001](../adr/0001-local-project-catalogue.md).
+Use explicit classifications and policies, stable project IDs and device-specific checkout locations.
+Keep real inventories and sensitive metadata outside the application's Git repository.
+Fetch and checkout updates are separate. Publishing remains an explicit, reviewed operation.
+
+## Implementation and verification
+
+In progress. Append verified outcomes and any remaining scope here before the handoff.
