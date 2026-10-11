@@ -32,6 +32,7 @@ class Config(BaseModel):
     catalogue: str = ""
     source_root: str = "~/SourceLibrary"
     machine: str = ""
+    session_label: str = ""
 
 
 def default_path() -> str:

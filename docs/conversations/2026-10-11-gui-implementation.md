@@ -19,3 +19,25 @@ isolated local remotes, including policy changes while paused, filtered clones, 
 locks, advertised missing tips, fetch versus fast-forward, confined docs and retained branch notes.
 The optional web stack uses uv; frontend implementation follows in a separate batch.
 
+
+The user additionally requested React Router and reusable shadcn components throughout the app.
+The official shadcn CLI generated the checked-in TypeScript primitives; Delta compositions reuse
+Button, Input, NativeSelect, Textarea, Label, Checkbox, Card, Badge, Alert, Table, Tabs and Sheet.
+React Router handles all eight sidebar routes and project/tab URL parameters, including reload
+and back navigation. Appearance controls remain in Settings only.
+
+Browser verification used an explicitly labelled temporary test catalogue and local fixture Git
+remotes. Verified search/filter controls, nested branch labels, focus restoration, skills as literal
+text, non-git-code defaults, protected actions, theme persistence, direct URLs and mobile/laptop
+layouts. A requested branch listing distinguished an advertised missing tip; fetching made the
+object/ref available without creating a local branch. Resource bounds use one job worker, two
+Git processes per application process, a manual host delay and finite output/timeouts.
+
+The full Python suite ran 66 tests: 65 passed, one symlink escape test skipped because Windows
+symlink privileges are unavailable. Four Bun graph tests passed; typecheck, production build,
+Prettier and focused Ruff checks passed. Process timeout/output limits were exercised with actual
+children/Git output. Issues DELTA-010 (fast terminal job refresh) and DELTA-011 (displaced graph
+edges) were observed, fixed and recorded separately from planned features.
+
+No user's project was moved, indexed for these tests, fetched, pulled or published. The existing
+saved stash remains intact. The CLI/TUI keep their commands and now also recognize GUI folder rules.

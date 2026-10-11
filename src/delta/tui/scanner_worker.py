@@ -17,12 +17,21 @@ class RepoBatchMsg(Message):
 
 
 class ScanCompleteMsg(Message):
-    def __init__(self, elapsed: float, error: str | None, total: int, generation: int = 0):
+    def __init__(
+        self, elapsed: float, error: str | None, total: int, generation: int = 0
+    ):
         super().__init__()
-        self.elapsed, self.error, self.total, self.generation = elapsed, error, total, generation
+        self.elapsed, self.error, self.total, self.generation = (
+            elapsed,
+            error,
+            total,
+            generation,
+        )
 
 
-def run_scan_streaming(config: Config, post_message, generation: int = 0, config_path: str = "") -> None:
+def run_scan_streaming(
+    config: Config, post_message, generation: int = 0, config_path: str = ""
+) -> None:
     start = time.monotonic()
     error = None
     count = 0
@@ -31,8 +40,17 @@ def run_scan_streaming(config: Config, post_message, generation: int = 0, config
         store = Store(catalogue_path(config, config_path))
         machine = config.machine or machine_id()
         folders = list(config.scan_folders)
-        folders.extend(c.path for p in store.catalogue.projects for c in p.checkouts
-                       if c.machine.casefold() == machine.casefold())
+        folders.extend(
+            r.path
+            for r in store.catalogue.folder_rules
+            if r.machine.casefold() == machine.casefold()
+        )
+        folders.extend(
+            c.path
+            for p in store.catalogue.projects
+            for c in p.checkouts
+            if c.machine.casefold() == machine.casefold()
+        )
         for repo in scan_folders_streaming(folders):
             repo.project = store.by_path(repo.path, machine)
             count += 1

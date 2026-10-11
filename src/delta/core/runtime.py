@@ -14,8 +14,12 @@ OUTPUT_LIMIT = 2 * 1024 * 1024
 
 def terminate(process: subprocess.Popen) -> None:
     if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
     else:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -25,9 +29,19 @@ def terminate(process: subprocess.Popen) -> None:
         process.kill()
 
 
-def git(path: str | Path | None, *args: str, timeout: int = 30, input: bytes | None = None) -> str:
-    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
-               "-c", f"core.hooksPath={os.devnull}", "-c", "gc.auto=0"]
+def git(
+    path: str | Path | None, *args: str, timeout: int = 30, input: bytes | None = None
+) -> str:
+    command = [
+        "git",
+        "--no-optional-locks",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        f"core.hooksPath={os.devnull}",
+        "-c",
+        "gc.auto=0",
+    ]
     if path is not None:
         command += ["-C", str(path)]
     command += list(args)
@@ -39,7 +53,7 @@ def git(path: str | Path | None, *args: str, timeout: int = 30, input: bytes | N
     def read(stream, bucket):
         while data := stream.read(65536):
             remaining = OUTPUT_LIMIT - len(bucket)
-            bucket.extend(data[:max(0, remaining)])
+            bucket.extend(data[: max(0, remaining)])
             if len(data) > remaining:
                 overflow.set()
                 # Keep draining until the supervising thread kills the process tree.
@@ -47,12 +61,20 @@ def git(path: str | Path | None, *args: str, timeout: int = 30, input: bytes | N
 
     with GIT_BUDGET:
         try:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       env=env, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL, start_new_session=os.name != "nt")
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+                stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                start_new_session=os.name != "nt",
+            )
         except OSError as exc:
             raise ValueError(f"could not start Git: {exc}") from exc
-        readers = [threading.Thread(target=read, args=(stream, bucket), daemon=True)
-                   for stream, bucket in zip((process.stdout, process.stderr), chunks)]
+        readers = [
+            threading.Thread(target=read, args=(stream, bucket), daemon=True)
+            for stream, bucket in zip((process.stdout, process.stderr), chunks)
+        ]
         for reader in readers:
             reader.start()
         if input is not None:
@@ -62,6 +84,7 @@ def git(path: str | Path | None, *args: str, timeout: int = 30, input: bytes | N
             except BrokenPipeError:
                 pass
         import time
+
         deadline = time.monotonic() + timeout
         failure = ""
         while process.poll() is None:
@@ -95,7 +118,9 @@ def operation_lock(path: str):
     try:
         descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError as exc:
-        raise ValueError("another Delta operation holds this Git store; inspect its lock before retrying") from exc
+        raise ValueError(
+            "another Delta operation holds this Git store; inspect its lock before retrying"
+        ) from exc
     try:
         with os.fdopen(descriptor, "w") as handle:
             handle.write(str(os.getpid()))

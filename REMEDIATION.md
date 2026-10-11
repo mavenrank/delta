@@ -59,3 +59,20 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Verify an absent promisor blob stays unavailable to Delta inspection.
 - [x] Retain native CLI/TUI behavior and record resolution.
 
+
+## DELTA-010
+- [x] Handle a terminal state returned immediately by job submission.
+- [x] Verify the browser refreshes advertised branches after a fast local listing.
+- [x] Record the verified outcome.
+
+## DELTA-011
+- [x] Resolve parent edge destinations after all lane insertions.
+- [x] Reserve space for truncated octopus boundary edges.
+- [x] Verify merge reconvergence and displaced-lane regressions with Bun tests.
+- [x] Record resolution.
+
+## DELTA-012
+- [x] Reproduce conflicting publication/category metadata with an isolated API fixture.
+- [x] Reject conflicts without replacing the stored project.
+- [x] Constrain reusable publication controls to applicable categories.
+- [x] Verify the regression and record the outcome.

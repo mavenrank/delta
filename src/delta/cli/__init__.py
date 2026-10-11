@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import os
-import sys
-from typing import Optional
 
 import typer
 
 from delta import __version__
 from delta import config as cfg_mod
 from delta.scanner import scan_folders, scan_folders_with_git_info
+from delta.cli.catalogue import app as catalogue_app
+from delta.cli.gui import register as register_gui
+from delta.cli.context import errors, open_context
 
 app = typer.Typer(
     name="delta",
@@ -19,10 +20,8 @@ app = typer.Typer(
 config_app = typer.Typer(name="config", help="Manage delta configuration.")
 app.add_typer(config_app, name="config")
 
-from delta.cli.catalogue import app as catalogue_app
 app.add_typer(catalogue_app, name="catalogue")
 
-from delta.cli.gui import register as register_gui
 register_gui(app)
 
 
@@ -48,11 +47,25 @@ def scan(
     """Scan folders and print results."""
     cfg = cfg_mod.load(config_path)
 
-    if not cfg.scan_folders:
-        typer.echo("No scan folders configured. Use 'delta config add <path>' to add folders.")
+    with errors():
+        context = open_context(config_path)
+        roots = list(
+            dict.fromkeys(
+                cfg.scan_folders
+                + [
+                    r.path
+                    for r in context.store.catalogue.folder_rules
+                    if r.machine.casefold() == context.machine.casefold()
+                ]
+            )
+        )
+    if not roots:
+        typer.echo(
+            "No scan folders configured. Use 'delta config add <path>' to add folders."
+        )
         raise typer.Exit(1)
 
-    folders = [os.path.expanduser(f) for f in cfg.scan_folders]
+    folders = [os.path.expanduser(f) for f in roots]
 
     if detail:
         repos = scan_folders_with_git_info(folders)
@@ -65,7 +78,7 @@ def scan(
             gi = repo.git_info
             typer.echo(
                 f"  {repo.name:30s}  branch={gi.branch:12s}  "
-                f"health={str(gi.health):10s}  remote={gi.remote_summary():20s}  "
+                f"health={gi.health!s:10s}  remote={gi.remote_summary():20s}  "
                 f"({repo.path})"
             )
         else:
@@ -91,7 +104,9 @@ def config_show(
         typer.echo(f"  - {folder}")
     typer.echo(f"Editor: {cfg.editor}")
     typer.echo(f"Path mode: {cfg.columns.path}")
-    typer.echo(f"Stale detection: {'on' if cfg.stale.enabled else 'off'} ({cfg.stale.threshold_days} days)")
+    typer.echo(
+        f"Stale detection: {'on' if cfg.stale.enabled else 'off'} ({cfg.stale.threshold_days} days)"
+    )
 
 
 @config_app.command("add")

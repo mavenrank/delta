@@ -77,3 +77,28 @@ during object inspection in a partial clone. A local filtered-clone fixture conf
 cat-file obtains an absent blob, while the corrected Delta reader refuses it.
 History: 2026-10-11 — shared runner disables lazy fetching; verified in tests.test_web.
 
+
+## DELTA-010: Fast jobs can leave the browser showing an old snapshot
+Severity: medium. Status: resolved.
+Observed: 2026-10-11 during GUI fixture verification.
+A local remote-listing job can finish before the submit response is serialized. Seeding the
+browser's observed state from that terminal response prevents completion detection and detail refresh.
+History: 2026-10-11 — seed submitted jobs as queued; immediate terminal outcomes now refresh local
+catalogue and open details. Verified with a fixture listing followed by advertised-branch display.
+
+## DELTA-011: Merge graph edges can point to a displaced lane
+Severity: medium. Status: resolved.
+Observed: 2026-10-11 during commit graph review.
+Inserting a later merge parent can shift an earlier parent's lane after its edge was assigned.
+History: 2026-10-11 — compute destinations after every parent insertion and reserve boundary lanes;
+verified with a reconverging merge regression and truncated octopus parents.
+
+## DELTA-012: Publication metadata can override an explicit local classification
+Severity: high. Status: resolved.
+Observed: 2026-10-11 in a failing API fixture regression.
+Saving category=local with publication=published previously returned success and changed the
+derived category to public, enabling future managed fetches. The two form choices contradicted
+each other without a validation error.
+History: 2026-10-11 — reject conflicting category/publication metadata before saving and constrain
+the form's publication choices. The regression verifies rejection, retained local category and
+continued denial of network operations.
