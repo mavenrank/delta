@@ -9,6 +9,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Select, Static
 
 from delta.catalogue.cli_context import Context, open_context, save_project
+from delta.catalogue.access import verify_access
 from delta.catalogue.operations import Outcome, clone, fetch, record, update
 from delta.catalogue.publication import publication_plan
 from delta.catalogue.source import source_path
@@ -42,7 +43,7 @@ class OperationScreen(ModalScreen[bool]):
         labels = {"clone": "Download source", "fetch": "Fetch history",
                   "update": "Update source files", "publish-plan": "Prepare publication plan"}
         with Vertical(id="operation-form"):
-            yield Static(f"{labels[self.action]} â€” {project.name}", markup=False)
+            yield Static(f"{labels[self.action]} — {project.name}", markup=False)
             if self.action == "clone":
                 current = project.checkout(self.context.machine)
                 destination = current.path if current and not Path(current.path).exists() else str(
@@ -90,6 +91,7 @@ class OperationScreen(ModalScreen[bool]):
         try:
             context = open_context(self.context.config_path, str(self.context.store.path))
             project = context.store.find(self.project_id)
+            verify_access(context.store.catalogue, project, context.machine, self.action, path)
             if self.action == "clone":
                 destination = Path(path).expanduser().absolute()
                 context.store.check_location(project, str(destination), context.machine)

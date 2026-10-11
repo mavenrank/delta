@@ -7,7 +7,7 @@ Keep IDs and history after resolution. Feature plans belong in docs/proposals/ a
 Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 VERSION.txt and the release history report 0.3.0, while package metadata, CLI and TUI report 0.2.0.
-History: 2026-10-11 â€” confirmed on clean HEAD 37e9425.
+History: 2026-10-11 — confirmed on clean HEAD 37e9425.
 
 History: 2026-10-11 — resolved in 0.3.1; tests.test_baseline passes on Windows.
 
@@ -16,7 +16,7 @@ Severity: high. Status: resolved.
 Observed: 2026-10-11.
 A Git root with at least three child repositories is treated as a container and omitted.
 Finding a .git marker also does not prove the location is a valid Git repository.
-History: 2026-10-11 â€” confirmed in scanner.py during catalogue design.
+History: 2026-10-11 — confirmed in scanner.py during catalogue design.
 
 History: 2026-10-11 — resolved in 0.3.1; tests.test_baseline passes on Windows.
 
@@ -24,7 +24,7 @@ History: 2026-10-11 — resolved in 0.3.1; tests.test_baseline passes on Windows
 Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 config.load() saves a default file on absence, so inspection commands and initial scanning can mutate disk.
-History: 2026-10-11 â€” confirmed in config.py.
+History: 2026-10-11 — confirmed in config.py.
 
 History: 2026-10-11 — resolved in 0.3.1; tests.test_baseline passes on Windows.
 
@@ -33,13 +33,38 @@ Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 Remote parsing deduplicates by name and URL without retaining whether the endpoint is for fetch or push.
 This obscures intentionally disabled or different push destinations.
-History: 2026-10-11 â€” confirmed in git_ops.py and git_info.py.
+History: 2026-10-11 — confirmed in git_ops.py and git_info.py.
+History: 2026-10-11 — resolved; directional endpoints and selected upstreams pass local Git fixture checks.
 
 ## DELTA-005: Refresh workers can interleave stale results
 Severity: medium. Status: resolved.
 Observed: 2026-10-11.
 Starting another scan clears the view but older workers still post batches and completion messages,
 which have no scan identity. Filter state is also bypassed by incoming batches.
-History: 2026-10-11 â€” confirmed in app.py and scanner_worker.py.
+History: 2026-10-11 — confirmed in app.py and scanner_worker.py.
 
 History: 2026-10-11 — scan identities and streamed filters verified by tests.test_tui; resolved.
+
+## DELTA-006: Git history fields and Unicode decoding are ambiguous
+Severity: medium. Status: resolved.
+Observed: 2026-10-11.
+Pipe-separated commit subjects can shift author/date fields, and default Windows decoding can
+corrupt Unicode repository paths and messages.
+History: 2026-10-11 — confirmed while integrating the saved detail panel.
+History: 2026-10-11 — resolved; UTF-8 Git readers, NUL log fields and literal text rendering verified with Unicode/pipe fixtures and Textual checks.
+
+## DELTA-007: Separate rows can share a sensitive Git store
+Severity: high. Status: resolved.
+Observed: 2026-10-11.
+Per-entry policy alone misses linked worktrees sharing history with a sensitive entry and source
+folders nested inside protected project roots.
+History: 2026-10-11 — found during policy review of multiple checkout support.
+History: 2026-10-11 — resolved; linked-worktree, nested-folder and unrelated-reference fixtures pass; protected aliases are excluded from export and policies reload for each applied batch item.
+
+## DELTA-008: Foreign device paths use current-device normalization
+Severity: medium. Status: resolved.
+Observed: 2026-10-11.
+Registering a server POSIX path on Windows can attach the current drive and collapse case-sensitive
+foreign locations, rather than preserving the server path.
+History: 2026-10-11 — found while reviewing location --machine behavior.
+History: 2026-10-11 — resolved; foreign POSIX paths retain case and syntax without local Git probes; store and CLI fixtures pass.

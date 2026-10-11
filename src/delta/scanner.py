@@ -80,7 +80,7 @@ def _git_root(path: str) -> tuple[bool, bool]:
         result = subprocess.run(
             ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
              "rev-parse", "--is-bare-repository"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
         if result.returncode:
             return False, False
@@ -89,7 +89,7 @@ def _git_root(path: str) -> tuple[bool, bool]:
         top = subprocess.run(
             ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
              "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
         valid = top.returncode == 0 and (
             os.path.normcase(os.path.realpath(top.stdout.strip()))

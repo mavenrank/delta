@@ -8,7 +8,7 @@ def git(path: Path, *args: str) -> str:
     result = subprocess.run(
         ["git", "-c", "user.name=Delta Test", "-c", "user.email=delta@example.invalid",
          "-c", "commit.gpgsign=false", "-C", str(path), *args],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
     )
     return result.stdout.strip()
 

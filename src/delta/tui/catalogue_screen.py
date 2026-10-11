@@ -40,7 +40,7 @@ class CatalogueScreen(Screen):
         self.duplicates_only = False
 
     def compose(self) -> ComposeResult:
-        yield Static("Saved project catalogue â€” local entries and source URLs", id="catalogue-title", markup=False)
+        yield Static("Saved project catalogue — local entries and source URLs", id="catalogue-title", markup=False)
         yield Input(placeholder="Search names, tags, accounts, upstreams and notes", id="catalogue-search")
         yield Select([("All categories", "")] + [(c.value, c.value) for c in Category],
                      allow_blank=False, value="", id="catalogue-category")
@@ -97,9 +97,9 @@ class CatalogueScreen(Screen):
             table.move_cursor(row=selected_row)
         message = f"{table.row_count} entries"
         if self.duplicates_only:
-            message += " â€” duplicate candidates; histories and files have not been compared"
+            message += " — duplicate candidates; histories and files have not been compared"
         if not self.projects:
-            message += " â€” press i to index scanned folders or n to add a source URL"
+            message += " — press i to index scanned folders or n to add a source URL"
         self.query_one("#catalogue-status", Static).update(message)
         if not table.row_count:
             self.query_one("#catalogue-details-text", Static).update("No matching projects.")

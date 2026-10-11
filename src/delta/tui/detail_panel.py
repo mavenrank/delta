@@ -98,7 +98,7 @@ class DetailPanel(VerticalScroll):
             f"Files: {info.status.modified} modified / {info.status.staged} staged / {info.status.untracked} untracked",
         ]
         if info.last_commit:
-            lines.append(f"Last commit: {info.last_commit.relative_time()} â€” {info.last_commit.message}")
+            lines.append(f"Last commit: {info.last_commit.relative_time()} — {info.last_commit.message}")
         lines.extend(["", "Remotes:"])
         lines.extend(f"{r.name} ({r.direction}): {r.url}" for r in info.remotes)
         if not info.remotes:

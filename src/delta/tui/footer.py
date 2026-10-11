@@ -6,7 +6,7 @@ from delta import __version__
 
 
 def render_header() -> str:
-    return f" delta  â€”  project catalogue v{__version__}"
+    return f" delta  —  project catalogue v{__version__}"
 
 
 def render_footer(repo_count: int, total_count: int, scan_time: float,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import socket
 from enum import StrEnum
 from pathlib import Path
@@ -48,8 +49,10 @@ def machine_id() -> str:
 
 def path_key(path: str) -> str:
     value = os.path.expanduser(path)
-    if len(value) > 1 and value[1] == ":":
+    if (len(value) > 1 and value[1] == ":") or value.startswith(("\\\\", "//")):
         return value.replace("\\", "/").rstrip("/").casefold()
+    if value.startswith("/"):
+        return posixpath.normpath(value).rstrip("/")
     return os.path.normcase(os.path.abspath(value)).replace("\\", "/").rstrip("/")
 
 
@@ -79,6 +82,7 @@ class Record(BaseModel):
 class Checkout(Record):
     machine: str = Field(default_factory=machine_id, min_length=1)
     path: str = Field(min_length=1)
+    git_common_dir: str = ""
     last_fetch: str = ""
     last_update: str = ""
     last_error: str = ""

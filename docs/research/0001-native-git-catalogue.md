@@ -2,7 +2,7 @@
 
 Researched: 2026-10-11. Sources below are primary documentation.
 
-## Observed current implementation
+## Initial implementation observed before changes
 
 Delta discovers directories and uses native Git subprocesses for local status/history.
 Its dependency set already includes YAML and Pydantic. No additional service is needed for a catalogue.
@@ -41,3 +41,14 @@ A source-library update is not a historical backup guarantee.
   subject and use additional context only when useful.
 
 No resource benchmark or server installation was performed.
+
+## Shared history and text handling
+
+- [git-worktree](https://git-scm.com/docs/git-worktree): linked checkouts share the repository's objects
+  and most refs. Delta therefore checks common Git-store identities, not only catalogue row labels.
+- [Git pretty formats](https://git-scm.com/docs/pretty-formats): %x00 inserts a NUL byte. This separates
+  log fields without treating pipes in commit subjects as delimiters. Git readers decode UTF-8 explicitly.
+- Foreign-device paths are metadata rather than current-device filesystem arguments. Windows drive/UNC
+  keys compare without case; POSIX absolute keys preserve case. Operations use current-device checkouts.
+
+These conclusions are captured in [ADR 0003](../adr/0003-sensitive-git-stores-and-device-paths.md).

@@ -50,8 +50,8 @@ class StashEntry:
 def _run_git(path: str, *args: str) -> str:
     try:
         result = subprocess.run(
-            ["git", "-C", path, *args],
-            capture_output=True, text=True, timeout=10,
+            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path, *args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
         )
         return result.stdout.strip() if result.returncode == 0 else ""
     except (subprocess.TimeoutExpired, FileNotFoundError):
@@ -59,13 +59,13 @@ def _run_git(path: str, *args: str) -> str:
 
 
 def get_log(path: str, count: int = 20) -> list[LogEntry]:
-    fmt = "%H|%h|%s|%an|%ct|%D"
+    fmt = "%H%x00%h%x00%s%x00%an%x00%ct%x00%D"
     output = _run_git(path, "log", f"-{count}", f"--format={fmt}")
     if not output:
         return []
     entries: list[LogEntry] = []
     for line in output.split("\n"):
-        parts = line.split("|", 5)
+        parts = line.split("\0", 5)
         if len(parts) < 5:
             continue
         try:

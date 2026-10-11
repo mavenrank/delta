@@ -211,3 +211,13 @@ class TuiTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertIsInstance(self.app.screen, CatalogueScreen)
             self.assertIn("invalid catalogue YAML", str(self.app.screen.query_one("#catalogue-status", Static).content))
+
+    async def test_mouse_selection_updates_detail_panel(self):
+        from delta.tui.repo_item import RepoItem
+        async with self.app.run_test(size=(144, 42)) as pilot:
+            await self.settle(pilot)
+            items = list(self.app.repo_list.query(RepoItem))
+            await pilot.click(items[1])
+            await self.settle(pilot)
+            self.assertEqual(self.app.repo_list.get_selected_repo().name, "zeta")
+            self.assertIn("zeta", str(self.app.detail_panel.query_one("#selected-title", Static).content))

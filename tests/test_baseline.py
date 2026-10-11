@@ -97,3 +97,17 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(info.last_commit.message, "subject | separator")
             git(repo, "checkout", "--detach")
             self.assertTrue(get_info(str(repo)).detached)
+
+    def test_unicode_repository_and_delimited_log_subject(self):
+        from delta.git_detail import get_log
+        with tempfile.TemporaryDirectory(prefix="delta-tests-") as temp:
+            repo = make_repo(Path(temp) / "日本語")
+            (repo / "file.txt").write_text("value", encoding="utf-8")
+            git(repo, "add", "file.txt")
+            git(repo, "commit", "-m", "日本語 | [literal]")
+            self.assertTrue(scan_folders([temp])[0].is_git)
+            self.assertEqual(get_info(str(repo)).last_commit.message, "日本語 | [literal]")
+            log = get_log(str(repo), 1)[0]
+            self.assertEqual(log.message, "日本語 | [literal]")
+            self.assertEqual(log.author, "Delta Test")
+            self.assertGreater(log.date, 0)

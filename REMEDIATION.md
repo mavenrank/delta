@@ -33,3 +33,22 @@ An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.m
 - [x] Apply active search/category filters to streamed batches.
 - [x] Verify repeated refresh and filtering in Textual.
 - [x] Record resolution.
+
+## DELTA-006
+- [x] Use explicit UTF-8 decoding for Git readers.
+- [x] Parse Git log fields with NUL separators and display user text literally.
+- [x] Verify Unicode paths, pipe subjects, authors and timestamps with local fixtures.
+- [x] Record resolution.
+
+## DELTA-007
+- [x] Retain device-local Git common-store identity when registering a checkout.
+- [x] Block both interfaces for protected parent folders and shared sensitive Git stores.
+- [x] Omit associated entries from exports and reload policy for each applied batch item.
+- [x] Verify linked worktrees, nested roots and unrelated allowed projects.
+- [x] Record resolution.
+
+## DELTA-008
+- [x] Preserve foreign absolute paths without probing them as local folders.
+- [x] Respect POSIX case sensitivity and Windows path case rules.
+- [x] Verify foreign paths via model/store and CLI fixtures.
+- [x] Record resolution.

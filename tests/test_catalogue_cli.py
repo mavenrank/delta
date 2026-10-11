@@ -95,3 +95,11 @@ class CatalogueCliTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 2, result.output)
         self.assertIn("invalid catalogue YAML", result.output)
         self.assertEqual(path.read_text(encoding="utf-8"), "projects: [")
+
+    def test_foreign_device_location_keeps_posix_path(self):
+        self.invoke("add", "server project", "--category", "local")
+        result = self.invoke("location", "server project", "/srv/projects/demo", "--machine", "server")
+        self.assertEqual(result.exit_code, 0, result.output)
+        project = Store(self.root / "catalogue.local.yaml").find("server project")
+        self.assertEqual(project.checkouts[0].path, "/srv/projects/demo")
+        self.assertEqual(project.checkouts[0].git_common_dir, "")

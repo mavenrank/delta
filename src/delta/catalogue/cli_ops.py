@@ -5,7 +5,8 @@ from typing import Optional
 
 import typer
 
-from delta.catalogue.cli_context import Context, errors, save_project
+from delta.catalogue.cli_context import Context, errors, save_project, open_context
+from delta.catalogue.access import verify_access
 from delta.catalogue.models import Project, PublishTarget, REVIEW_ITEMS, UpdateMode
 from delta.catalogue.operations import clone, fetch, record, update
 from delta.catalogue.publication import publication_plan
@@ -22,6 +23,7 @@ def register(app: typer.Typer) -> None:
             destination = Path(path).expanduser().absolute() if path else source_path(
                 context.config.source_root, item.upstream, item.name)
             context.store.check_location(item, str(destination), context.machine)
+            verify_access(context.store.catalogue, item, context.machine, "clone", str(destination))
             outcome = clone(item, destination, apply)
             if apply:
                 context.store.add_location(item, str(destination), context.machine)
@@ -39,24 +41,27 @@ def register(app: typer.Typer) -> None:
         with errors():
             items = context.store.catalogue.projects if all_projects else [context.store.find(project)]
             failures = 0
-            changed = False
             for item in items:
                 if action == "update" and all_projects and item.update != UpdateMode.FF_ONLY:
                     typer.echo(f"{item.id}: skipped (batch update not enabled)")
                     continue
                 try:
+                    current = open_context(context.config_path, str(context.store.path)) if apply else context
+                    item = current.store.find(item.id)
+                    if action == "update" and all_projects and item.update != UpdateMode.FF_ONLY:
+                        typer.echo(f"{item.id}: skipped (batch update no longer enabled)")
+                        continue
+                    verify_access(current.store.catalogue, item, current.machine, action, path)
                     outcome = (fetch if action == "fetch" else update)(
-                        item, context.machine, path, apply)
+                        item, current.machine, path, apply)
                     if apply:
-                        record(item, context.machine, outcome)
-                        changed = True
+                        record(item, current.machine, outcome)
+                        save_project(current, item)
                     typer.echo(f"{item.id}: {outcome.state}: {outcome.message}")
                     failures += outcome.state == "blocked"
                 except ValueError as exc:
                     failures += 1
                     typer.echo(f"{item.id}: blocked: {exc}")
-            if changed:
-                context.store.save()
             if not apply:
                 typer.echo("Preview only; cached state may change after fetching. Add --apply to perform operations.")
             if failures:
@@ -111,4 +116,6 @@ def register(app: typer.Typer) -> None:
         """Prepare a reviewed manual command; do not create or push a hosted repository."""
         context: Context = ctx.obj
         with errors():
-            typer.echo(publication_plan(context.store.find(project), target, context.machine, path))
+            item = context.store.find(project)
+            verify_access(context.store.catalogue, item, context.machine, "publish-plan", path)
+            typer.echo(publication_plan(item, target, context.machine, path))

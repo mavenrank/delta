@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from textual.widgets import DataTable
+from rich.text import Text
 
 from delta.git_info import Info
 from delta.git_detail import (
@@ -43,11 +44,11 @@ def populate_log_table(table: DataTable, path: str) -> None:
     entries = get_log(path, count=20)
     for e in entries:
         table.add_row(
-            e.short_hash,
-            e.message[:50],
-            e.author[:15],
+            Text(e.short_hash),
+            Text(e.message[:50]),
+            Text(e.author[:15]),
             e.relative_time(),
-            e.refs[:20] if e.refs else "",
+            Text(e.refs[:20] if e.refs else ""),
         )
 
 

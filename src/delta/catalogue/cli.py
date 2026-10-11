@@ -121,7 +121,8 @@ def location(ctx: typer.Context, project: str, path: str, machine: str = typer.O
     context: Context = ctx.obj
     with errors():
         item = context.store.find(project)
-        context.store.add_location(item, path, machine or context.machine)
+        context.store.add_location(item, path, machine or context.machine,
+                                   local=not machine or machine.casefold() == context.machine.casefold())
         save_project(context, item)
         typer.echo(f"Registered checkout for {item.id}")
 

@@ -6,10 +6,10 @@ from delta.catalogue.models import Category, Project
 def policy_text(project: Project | None) -> str:
     category = project.category if project else Category.UNCLASSIFIED
     if category in {Category.SENSITIVE, Category.LOCAL, Category.UNCLASSIFIED}:
-        return f"Local inspection only â€” {category.value}"
+        return f"Local inspection only — {category.value}"
     if category == Category.REFERENCE:
-        return "Source library â€” fetch and clean fast-forward updates"
-    return "Owned work â€” fetch; publication needs an explicit reviewed target"
+        return "Source library — fetch and clean fast-forward updates"
+    return "Owned work — fetch; publication needs an explicit reviewed target"
 
 
 def project_text(project: Project | None) -> str:

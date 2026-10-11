@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+from delta.catalogue.git_runner import common_dir
 
 import yaml
 
@@ -79,17 +81,22 @@ class Store:
         if existing and existing.id != project.id:
             raise ValueError(f"checkout already belongs to project {existing.id}")
 
-    def add_location(self, project: Project, path: str, machine: str) -> None:
-        path = local_path(path)
+    def add_location(self, project: Project, path: str, machine: str, local: bool = True) -> None:
+        if not local and not (PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()):
+            raise ValueError("use an absolute path for another device")
+        path = local_path(path) if local else path
         self.check_location(project, path, machine)
         if not any(c.machine.casefold() == machine.casefold() and path_key(c.path) == path_key(path)
                    for c in project.checkouts):
-            project.checkouts.append(Checkout(path=path, machine=machine))
+            project.checkouts.append(Checkout(path=path, machine=machine,
+                                               git_common_dir=common_dir(path) if local else ""))
 
     def portable(self) -> dict:
+        from delta.catalogue.access import protected_ids
+        protected = protected_ids(self.catalogue)
         projects = []
         for project in self.catalogue.projects:
-            if project.sensitive or project.kind == Kind.UNCLASSIFIED:
+            if project.id in protected or project.kind == Kind.UNCLASSIFIED:
                 continue
             data = project.model_dump(mode="json")
             data["checkouts"] = []

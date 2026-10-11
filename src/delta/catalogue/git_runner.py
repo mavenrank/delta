@@ -58,3 +58,13 @@ def fetch_url(path: str, remote: str, expected: str = "") -> str:
     if expected and expected not in {url, raw}:
         raise ValueError("selected remote differs from the saved upstream URL; review its configuration")
     return url
+
+
+def common_dir(path: str) -> str:
+    root = Path(path)
+    if not root.is_dir() or not ((root / ".git").exists() or (root / "objects").is_dir()):
+        return ""
+    try:
+        return run(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    except ValueError:
+        return ""
