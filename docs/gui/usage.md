@@ -123,3 +123,5 @@ and system modes; preferences persist in this browser. Motion honors reduced-mot
 The current server binds loopback only and uses session/host/origin guards with bundled assets.
 A homelab deployment needs a separately designed authenticated server/device mode. No Forgejo
 installation or migration is required to manage ordinary GitHub/Codeberg/Forgejo remotes locally.
+
+[Verified screenshots using test fixtures](screenshots/README.md).

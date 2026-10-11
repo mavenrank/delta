@@ -11,20 +11,27 @@
 - Development records, SemVer release files and issue/remediation history.
 - Interactive browser design mockup with example data; the web service is not implemented.
 
+## Implemented in 0.5.0
+
+- [x] Optional localhost API and React/Vite/Bun/shadcn interface with React Router.
+- [x] Folder-level inherited privacy/export rules, including non-git-code staying local.
+- [x] Bounded job service, manual host delay/pause/cancel and shared Git-store mutation locks.
+- [x] Real commit-parent graph, bounded diffs and before/after job records.
+- [x] Device/branch evidence, explicit remote listings and retained lifecycle labels.
+- [x] Local object readers with implicit lazy fetching suppressed.
+- [x] Provider/browser links for GitHub, Codeberg and custom Forgejo/SSH aliases.
+- [x] Confined local docs/skills and copyable setup prompts.
+- [x] Retained CLI/TUI with shared folder roots and compatibility imports.
+
+Exact scope and limitations: [proposal 0003](docs/proposals/0003-browser-dashboard.md),
+[ADR 0004](docs/adr/0004-browser-ui-and-bounded-jobs.md), [GUI guide](docs/gui/usage.md).
+
 ## Next proposed work
 
-See [proposal 0003](docs/proposals/0003-browser-dashboard.md), [research 0002](docs/research/0002-browser-ui-and-job-queue.md)
-and [ADR 0004](docs/adr/0004-browser-ui-and-bounded-jobs.md).
-
-- [ ] Optional localhost API and React/Vite/shadcn interface.
-- [ ] Folder-level inherited privacy/export rules, including non-git-code staying local.
-- [ ] Shared bounded job service, cooldown/resource controls and per-Git-store serialization.
-- [ ] Real commit-parent graph, bounded diffs and before/after job records.
-- [ ] Device/branch evidence, explicit remote listings, unknown freshness and retained lifecycle labels.
-- [ ] Guaranteed local-only object readers with lazy fetching suppressed and partial-clone checks.
-- [ ] Provider/browser link mappings for GitHub, Codeberg and custom Forgejo hosts.
-- [ ] Confined local documentation/skill browsing and setup-prompt export.
-- [ ] Server mode with authentication and device-local checkout handling after local validation.
+- [ ] Authenticated server mode and device agents after broader local validation.
+- [ ] History paging, per-commit changes and branch-label rename/reconciliation.
+- [ ] Larger catalogue/load measurement and optional scheduled jobs.
+- [ ] Project/global skill roots and previewed scaffolding.
 
 ## Later considerations
 

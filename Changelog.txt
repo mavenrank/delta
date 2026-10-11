@@ -7,11 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Documentation
-- Refined the browser mockup: settings-only appearance, full-width catalogue and tabbed project drawer.
-- Added device/branch availability examples, simulated per-remote listings and retained lifecycle labels.
-- Documented remote evidence, cached refs, partial-clone constraints and proposed branch metadata.
-- Real web/device/branch integration remains proposed; native release version stays 0.4.0.
+## [0.5.0] - 2026-10-11
+
+### Added
+- Real local browser dashboard using React/Vite/Bun, React Router and reusable generated shadcn components.
+- Eight sidebar routes with direct reload/back navigation and linkable project detail tabs in a right-side Sheet.
+- Settings-only GitHub/Delta slate light/dark/system themes, persistent preferences and reduced-motion behavior.
+- Search, category/root/duplicate filters, sorting, visible-row batches and explicit device/copy availability.
+- In-place folder rules and strongest-policy inheritance; non-git-code defaults local and excluded from exports.
+- Project/copy registration, metadata/review/account destinations, declassification review and stale-edit checks.
+- Source-library root settings and previewed native Git source download/fetch/clean fast-forward pull.
+- Optional localhost FastAPI service with typed requests, session/host/origin checks and bundled assets.
+- SQLite observations/branch labels/job outcomes; no automatic interrupted-job replay.
+- One-worker queue with host delay, pause/resume, waiting cancellation, coalescing, 100 pending/200 finished limits.
+- Local/cached/advertised branch evidence, actual fetch refspec mapping, endpoint freshness and tip object availability.
+- Retained local full-ref lifecycle/retention notes; no automatic branch cleanup.
+- Actual-parent SVG history, bounded literal staged/unstaged changes and before/after operation checkout IDs.
+- Source/commit links with custom Forgejo host and SSH alias mappings.
+- Confined literal docs/skills browsing and a copyable project setup prompt using established conventions.
+
+### Fixed
+- Disable implicit lazy Git fetching during local object reads, including missing promisor objects in partial clones.
+- Recheck queued operation policy/endpoints and merge operation timestamps without overwriting changed classifications.
+- Bound Git output/timeouts/concurrency and serialize mutations across linked/common Git stores.
+- Refresh detail snapshots for immediately completed job submissions.
+- Resolve merge graph edges after all parent lane insertions and reserve truncated boundary lanes.
+- Reject publication-stage metadata that conflicts with explicit local-only classification.
+- Preserve foreign-device path metadata without probing it and report unusual local Git states honestly.
+
+### Changed
+- Refactored CLI commands into src/delta/cli/ with compatibility imports and retained CLI/TUI behavior.
+- Shared GUI folder-rule roots with native scan/index and Textual discovery.
+- Python remains minor-pinned to 3.12 with uv; Bun lock/build owns frontend dependencies.
+- Built frontend assets are included in Python wheels; source checkouts build them with Bun.
+- Existing schema-1 catalogues read with empty folder-rule defaults. Upgraded writers add the field;
+  strict older readers need upgrading rather than ignoring privacy rules. Portable exports remain independent.
+
+### Documentation and verification
+- Updated research/proposal/ADRs, conversation records, GUI run guide and issue/remediation history.
+- Native CLI/TUI, web/queue/privacy/process fixtures and Bun graph tests; browser theme/keyboard/route/mobile checks.
+- Tests use temporary local repositories; real projects/remotes are not migrated, fetched, pulled or published.
+- Server authentication, multi-device synchronization, history paging, scheduling and broad load testing remain future work.
 
 ## [0.4.0] - 2026-10-11
 

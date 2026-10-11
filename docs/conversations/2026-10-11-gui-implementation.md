@@ -41,3 +41,16 @@ edges) were observed, fixed and recorded separately from planned features.
 
 No user's project was moved, indexed for these tests, fetched, pulled or published. The existing
 saved stash remains intact. The CLI/TUI keep their commands and now also recognize GUI folder rules.
+
+Release outcome: Delta 0.5.0, with GUI and retained native interfaces in this repository.
+Final Python suite: 68 tests, 67 passed and one symlink-privilege skip. Four Bun graph tests pass;
+frozen installs/lock check, formatting, typecheck/build and focused Ruff checks pass. An isolated
+native-only environment passes baseline/queue checks and CLI version without optional web imports.
+The wheel includes CLI/API/setup prompt and built JS/CSS assets. Actual fixture browser checks
+show no console errors, working project/tab URLs, protected actions and 390px drawer/body width.
+See [saved screenshots](../gui/screenshots/README.md).
+
+DELTA-012 was reproduced as a failing privacy regression, corrected, and verified alongside valid
+metadata saves. Release versions agree across VERSION.txt, Python package/CLI/TUI, uv.lock and
+web/package.json. Research/proposal/ADRs, Changelog.txt and ROADMAP.md describe implemented scope
+and remaining server/sync/history/scheduling work. No changes were pushed.

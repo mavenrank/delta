@@ -81,7 +81,7 @@ History: 2026-10-11 — shared runner disables lazy fetching; verified in tests.
 ## DELTA-010: Fast jobs can leave the browser showing an old snapshot
 Severity: medium. Status: resolved.
 Observed: 2026-10-11 during GUI fixture verification.
-A local remote-listing job can finish before the submit response is serialized. Seeding the
+A coalesced active job can already be terminal when returned by submission. Seeding the
 browser's observed state from that terminal response prevents completion detection and detail refresh.
 History: 2026-10-11 — seed submitted jobs as queued; immediate terminal outcomes now refresh local
 catalogue and open details. Verified with a fixture listing followed by advertised-branch display.

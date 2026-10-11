@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 import tempfile
 import tomllib
 import unittest
@@ -23,6 +24,7 @@ class BaselineTests(unittest.TestCase):
         package = next(p for p in lock["package"] if p["name"] == "delta")
         self.assertEqual(package["version"], __version__)
         self.assertIn(__version__, render_header())
+        self.assertEqual(json.loads((root / "web" / "package.json").read_text(encoding="utf-8"))["version"], __version__)
 
     def test_missing_config_read_does_not_create_files(self):
         with tempfile.TemporaryDirectory(prefix="delta-tests-") as temp:

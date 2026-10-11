@@ -1,53 +1,53 @@
 # ADR 0005: Device and branch evidence in a project drawer
 
-Date: 2026-10-11. Status: proposed; interactive mockup revised.
+Date: 2026-10-11. Status: accepted for the localhost release.
 Research: [0003](../research/0003-branch-availability.md).
 Proposal: [0003](../proposals/0003-browser-dashboard.md).
 
 ## Context
 
-The user asked to move all appearance controls into Settings, open project details in a right-side
-drawer with tabs, and distinguish what exists on the current device from remote-only and deprecated
-branches. Their owned projects are the first priority. The native 0.4.0 release has no live web API
-or persisted branch lifecycle model.
+The user asked for Settings-only appearance, a tabbed right-side drawer and an honest account
+of what exists on this laptop versus another device or a remote, including retained deprecated
+branches. The original prototype used simulated examples. The accepted implementation reads
+native Git evidence and keeps remote requests explicit.
 
-## Proposed decisions
+## Decision
 
-- Keep the main catalogue full-width. Add a This device column distinguishing registered local
-  checkout, source URL saved but not downloaded, and project known only on another device.
-- Clicking or pressing Enter/Space on a project opens a modal right-side drawer. Use Overview,
-  Branches, History, Changes, Remotes, Docs and Skills tabs. Close with the button, backdrop or Escape;
-  restore row focus and list scroll. Respect keyboard tab navigation and reduced motion.
-- Keep GitHub-inspired/Delta palettes and light/dark/system choices in Settings only.
-- Branch evidence has independent local-ref, cached-ref, advertised-ref, tip-availability and
-  checkout-location fields. Use bounded native Git readers with implicit lazy fetching disabled.
-  Keep complete file/history availability separate from tip availability.
-- Remote listings are explicit typed queue jobs, scoped to the selected remote and endpoint.
-  Reload current policy at execution. Record success, completeness, endpoint and timestamp.
-  Failed or partial checks retain the last good snapshot, clearly stale/unknown; they do not assert
-  remote absence. Cached refs do not become live remote truth simply because a drawer was opened.
-- Ahead/behind and merge status cite the upstream/base ref and commit IDs used. Report unknown when
-  the necessary objects or ancestry are unavailable. Selecting a different remote does not silently
-  change the configured upstream or reinterpret an origin comparison as a backup comparison.
-- Store active/deprecated/not-set labels and retention notes separately from Git state. Prioritize
-  lifecycle editing for owned projects. Label keys need project + full ref identity, with device/shared
-  store reconciliation; do not assume names or commit hashes are permanent branch IDs. Migrate
-  catalogue schema explicitly before saving these fields in production.
-- Keep local unpublished and sensitive inspection available; block network listing/fetch actions
-  according to project, folder and shared-store policy. Other device registration is metadata,
-  not live observation or permission to query that machine.
-- Branch creation, switching, pruning, deletion and push are outside this iteration. A deprecated
-  label never triggers cleanup. Future destructive actions need distinct previews and authorization.
+- Use the full-width catalogue and reusable shadcn Sheet/Tabs. React Router owns page and
+  project/tab URLs; direct reload and back navigation work. Closing restores the clicked row's
+  focus where the row remains present. Nested metadata editors use the same shared primitives.
+- Keep device registration distinct from observation. Local paths are checked on this device;
+  other-device absolute paths retain their native syntax and are never probed here.
+- Local refs, cached selected-remote refs and advertised tips are independent fields. Resolve
+  cached identity from real fetch refspec destinations, including custom namespaces. Record the
+  local tracking ref and cached comparison tip; a different listing remote does not change it.
+- Use bounded native readers with GIT_NO_LAZY_FETCH=1. An available tip commit proves neither
+  complete ancestry/blobs nor checked-out files. Expose shallow/partial/sparse flags.
+- Queue explicit ls-remote branch listings, scoped by project/copy/remote/endpoint. Record a
+  successful command and timestamp; it is not a guarantee that the host revealed every branch.
+  Reject endpoint changes while queued. A failed/oversized check does not replace the last good
+  listing; Jobs records the error, and the prior snapshot's timestamp remains visible.
+- Store lifecycle/retention labels in local SQLite under project + device + copy path + full
+  refs/heads identity. Require an existing local ref. Active/deprecated/not-set metadata never
+  changes Git refs. Labels do not automatically follow renames or reconcile across devices/stores.
+- Keep YAML schema_version=1 and stable project/copy IDs. Folder rules are an additive 0.5 field,
+  defaulting empty when reading existing 0.4 records; read-only loading never rewrites them.
+  All interfaces writing a catalogue must use the upgraded code: strict older readers reject
+  unknown folder_rules instead of ignoring privacy. Portable export omits device-local rules,
+  paths, notes and protected entries. Lifecycle/cache data never enters portable exports.
+- Sensitive/local inspection remains available while their managed remote operations are blocked.
+  No branch creation/switch/prune/delete/push in this slice.
 
-## Consequences and acceptance
+## Consequences and verification
 
-The browser can explain a stale cached upstream, a local-only retained branch, a cached branch with no
-local branch, and an advertised branch whose tip is absent locally without conflating those states.
-The prototype uses fixtures and simulated listings; it proves no real remote/device status.
-This design does not add server access to sensitive laptop inventory.
+The GUI distinguishes a retained local branch, stale cached branch, remote-only advertised branch
+and advertised commit available locally without conflating them. Cache freshness is explicit.
+This is one device's view, not a live query of every computer or a server synchronization service.
 
-Before production acceptance, verify multi-remote name collisions, nonstandard fetch refspecs,
-linked worktrees, bare/detached/unborn states, partial/shallow clones and disabled lazy fetch.
-Verify listing failures, incomplete/hidden results, endpoint changes while queued and local/sensitive
-policy changes. Test stale timestamps and unknown freshness, plus catalogue schema migration and
-renamed refs. Check keyboard focus, nested dialogs, scrolling and laptop/mobile layouts.
+Fixture tests cover multiple remotes, custom refspecs, changed queued endpoints, linked worktrees,
+bare/detached/unborn Git, shallow/partial history and policy changes. Browser checks cover direct
+URLs, focus restoration, nested editors, themes and laptop/mobile layouts. Symlink escape testing
+requires Windows symlink privilege and is skipped when unavailable; traversal tests still run.
+
+Future work: renamed-ref reconciliation, incremental histories, cross-device authentication and
+load measurement. The first version deliberately preserves branch history and lifecycle notes.
