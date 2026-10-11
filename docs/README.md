@@ -7,11 +7,13 @@
 
 - [Local catalogue and saved TUI work](conversations/2026-10-11-project-catalogue.md)
 - [Browser dashboard, themes, folders and resource controls](conversations/2026-10-11-browser-dashboard.md)
+- [Browser review: settings, device availability and project drawer](conversations/2026-10-11-browser-review.md)
 
 ## Research
 
 - [Native Git and a local catalogue](research/0001-native-git-catalogue.md)
 - [Browser UI, Git graphs and bounded jobs](research/0002-browser-ui-and-job-queue.md)
+- [Branch availability and remote evidence](research/0003-branch-availability.md)
 
 ## Proposals
 
@@ -25,6 +27,7 @@
 - [ADR 0002: TUI workers and stash integration](adr/0002-tui-workers-and-stash.md)
 - [ADR 0003: Sensitive Git stores and device paths](adr/0003-sensitive-git-stores-and-device-paths.md)
 - [ADR 0004: Browser UI and bounded jobs (proposed)](adr/0004-browser-ui-and-bounded-jobs.md)
+- [ADR 0005: Device and branch evidence (proposed)](adr/0005-device-and-branch-evidence.md)
 
 [ISSUES.md](../ISSUES.md) records observed defects and history.
 [REMEDIATION.md](../REMEDIATION.md) checks only implemented, verified fixes.

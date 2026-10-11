@@ -18,7 +18,9 @@ The sidebar contains Projects, Source library, Publication review, Local-only, J
 Docs & skills, with Settings at the bottom. Provider names belong in filters and remote details;
 they are not separate ownership categories. A searchable table shows
 category, branch, dirty/ahead/behind state, selected upstream and last local/remote refresh.
-Selecting a project opens tabs for Overview, History, Changes, Remotes, Docs and Skills.
+The catalogue stays full-width. Selecting a project opens a right-side drawer with Overview, Branches,
+History, Changes, Remotes, Docs and Skills tabs. A This device column shows local checkout versus
+not-downloaded source and registration on another machine. Remote knowledge has its own freshness.
 
 ```text
 Delta        Search projects                         Device: laptop
@@ -26,8 +28,8 @@ Projects     Name          Category    Branch   State   Last checked
 Sources      atlas         public      main     clean   2 min ago
 Queue  3     private-lab   sensitive   main     dirty   2 min ago
 Settings
-             Selected project                 Refresh  Fetch  Pull
-             Overview | History | Changes | Remotes | Docs | Skills
+             Full-width catalogue → click project → right-side drawer
+             Overview | Branches | History | Changes | Remotes | Docs | Skills
              Operation policy
              Commit lanes / details / linked development records
 
@@ -39,6 +41,7 @@ The signature element is a thin commit lane aligned with the history rows and a 
 plain-language operation policy. Protected projects show the reason actions are unavailable.
 
 Appearance supports GitHub-inspired and Delta slate palettes, each with light, dark and system modes.
+All theme/mode selectors live in Settings; the header stays focused on search and setup.
 Theme preference persists locally. Colours change together without flashing mismatched text/backgrounds.
 
 Delta slate visual tokens: ink #142430, slate #223643, paper #e9eef0, focus #8bb7d2,
@@ -161,3 +164,14 @@ unpublished everywhere. Treat these as independent of Git markers or current rem
 These inherited rules are proposed model/API work; Delta 0.4.0 has per-entry and shared-store policies
 but does not yet implement folder-wide keep-local configuration. Do not add guessed future fields
 to its real config during the mockup stage.
+
+## Branch and device review
+
+See [research 0003](../research/0003-branch-availability.md) and
+[ADR 0005](../adr/0005-device-and-branch-evidence.md). Branches has local, cached-without-local,
+advertised-on-selected-remote and explicitly-deprecated views. Selecting a branch shows upstream,
+ahead/behind based on cached commits, checkout/worktree location, tip availability and retention.
+Check remote is a requested listing job; opening a project performs no implicit network check.
+Expose stale/unknown results and listing timestamps. An absent advertised name is not proof of deletion.
+Retain old local branches; labels do not trigger pruning/deletion. Lifecycle metadata and real
+device/branch readers remain future model/API work. The mockup only edits temporary example labels.

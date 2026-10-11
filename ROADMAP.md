@@ -20,6 +20,8 @@ and [ADR 0004](docs/adr/0004-browser-ui-and-bounded-jobs.md).
 - [ ] Folder-level inherited privacy/export rules, including non-git-code staying local.
 - [ ] Shared bounded job service, cooldown/resource controls and per-Git-store serialization.
 - [ ] Real commit-parent graph, bounded diffs and before/after job records.
+- [ ] Device/branch evidence, explicit remote listings, unknown freshness and retained lifecycle labels.
+- [ ] Guaranteed local-only object readers with lazy fetching suppressed and partial-clone checks.
 - [ ] Provider/browser link mappings for GitHub, Codeberg and custom Forgejo hosts.
 - [ ] Confined local documentation/skill browsing and setup-prompt export.
 - [ ] Server mode with authentication and device-local checkout handling after local validation.

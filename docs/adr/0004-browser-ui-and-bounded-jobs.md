@@ -28,6 +28,8 @@ would drift from the sensitive/local/adopted policies.
   Catalogue write locks are not Git-operation locks.
 - Retain YAML for catalogue metadata; use local SQLite for job state/history. Never replay a
   half-completed mutation automatically after restart.
+- Use a full-width catalogue and tabbed right-side project drawer; appearance controls live in Settings.
+  [ADR 0005](0005-device-and-branch-evidence.md) separates device, branch and remote evidence.
 - Render real commit-parent edges in an SVG lane view. Mermaid is optional for documentation and
   validated simplified exports, rather than the sole representation of arbitrary Git history.
 - Read documentation and skills through confined, size-limited project file access.

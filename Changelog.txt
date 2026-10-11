@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- Refined the browser mockup: settings-only appearance, full-width catalogue and tabbed project drawer.
+- Added device/branch availability examples, simulated per-remote listings and retained lifecycle labels.
+- Documented remote evidence, cached refs, partial-clone constraints and proposed branch metadata.
+- Real web/device/branch integration remains proposed; native release version stays 0.4.0.
+
 ## [0.4.0] - 2026-10-11
 
 ### Added
