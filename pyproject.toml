@@ -1,6 +1,6 @@
 [project]
 name = "delta"
-version = "0.2.0"
+version = "0.3.1"
 description = "A terminal UI tool for scanning and managing local Git repositories"
 readme = "README.md"
 requires-python = ">=3.12"

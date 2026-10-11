@@ -34,7 +34,7 @@ def render_remotes(gi: Info) -> str:
     lines = []
     for r in gi.remotes:
         web = remote_to_web_url(r.url)
-        lines.append(f"  {r.name:12s} {r.url}")
+        lines.append(f"  {r.name:12s} ({r.direction}) {r.url}")
         lines.append(f"  {'':12s} web: {web}")
     return "\n".join(lines)
 

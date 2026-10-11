@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Optional
 
+from delta import __version__
+
 
 def render_header() -> str:
-    return " delta  -  repo scanner v0.2.0"
+    return f" delta  -  repo manager v{__version__}"
 
 
 def render_footer(

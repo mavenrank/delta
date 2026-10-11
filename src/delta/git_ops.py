@@ -11,7 +11,7 @@ from delta.git_info import (
 def _run_git(path: str, *args: str) -> str:
     try:
         result = subprocess.run(
-            ["git", "-C", path, *args],
+            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path, *args],
             capture_output=True, text=True, timeout=10,
         )
         return result.stdout.strip() if result.returncode == 0 else ""
@@ -49,7 +49,12 @@ def _get_status_snapshot(path: str) -> tuple[str, Status, int, int, bool]:
         if line.startswith("## "):
             tracking = line[3:]
             branch = tracking.split("...", 1)[0].strip()
-            detached = branch == "HEAD"
+            detached = branch.startswith("HEAD")
+            for prefix in ("No commits yet on ", "Initial commit on "):
+                if branch.startswith(prefix):
+                    branch = branch[len(prefix):]
+            if detached:
+                branch = "HEAD"
             if "[" in tracking and "]" in tracking:
                 details = tracking.split("[", 1)[1].split("]", 1)[0]
                 for part in details.split(","):
@@ -83,7 +88,7 @@ def _get_last_commit(path: str) -> Optional[Commit]:
     output = _run_git(path, "log", "-1", "--format=%s|%ct")
     if not output:
         return None
-    parts = output.split("|", 1)
+    parts = output.rsplit("|", 1)
     if len(parts) != 2:
         return None
     try:
@@ -103,10 +108,11 @@ def _get_remotes(path: str) -> list[Remote]:
         if len(parts) < 2:
             continue
         name, url = parts[0], parts[1]
-        key = f"{name}|{url}"
+        direction = parts[2].strip("()") if len(parts) > 2 else "fetch"
+        key = f"{name}|{url}|{direction}"
         if key not in seen:
             seen.add(key)
-            remotes.append(Remote(name=name, url=url))
+            remotes.append(Remote(name=name, url=url, direction=direction))
     return remotes
 
 

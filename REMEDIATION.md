@@ -4,27 +4,28 @@ A checked item means the corresponding change was implemented and verified.
 An unchecked item is remaining work. Issue descriptions/history are in [ISSUES.md](ISSUES.md).
 
 ## DELTA-001
-- [ ] Align package, CLI, lockfile and VERSION.txt.
-- [ ] Derive the TUI header from the package version.
-- [ ] Preserve historical releases in canonical Changelog.txt and document its location.
-- [ ] Verify version consistency and record resolution.
+- [x] Align package, CLI, lockfile and VERSION.txt.
+- [x] Derive the TUI header from the package version.
+- [x] Preserve historical releases in canonical Changelog.txt and document its location.
+- [x] Verify version consistency and record resolution.
 
 ## DELTA-002
-- [ ] Retain valid parent repositories alongside nested repositories.
-- [ ] Validate Git markers, recognize real worktrees and prevent recursion through directory links.
-- [ ] Verify nested roots, invalid markers and overlapping scan roots using temporary fixtures.
-- [ ] Record resolution and any remaining discovery limitations.
+- [x] Retain valid parent repositories alongside nested repositories.
+- [x] Validate Git markers, recognize real worktrees and prevent recursion through directory links.
+- [x] Verify nested roots, invalid markers and overlapping scan roots using temporary fixtures.
+- [x] Record resolution and any remaining discovery limitations.
 
 ## DELTA-003
-- [ ] Make missing config inspection return defaults without writing.
-- [ ] Keep explicit config initialization/addition working, including relative config paths.
-- [ ] Verify read-only inspection and explicit save behavior.
-- [ ] Record resolution.
+- [x] Make missing config inspection return defaults without writing.
+- [x] Keep explicit config initialization/addition working, including relative config paths.
+- [x] Verify read-only inspection and explicit save behavior.
+- [x] Record resolution.
 
 ## DELTA-004
-- [ ] Preserve fetch/push direction while retaining remote name/URL compatibility.
-- [ ] Show endpoint direction in repository details.
-- [ ] Verify separate/disabled push URLs and selected-upstream operation behavior.
+- [x] Preserve fetch/push direction while retaining remote name/URL compatibility.
+- [x] Show endpoint direction in repository details.
+- [x] Verify separate/disabled push URLs with local fixtures.
+- [ ] Verify selected-upstream operation behavior.
 - [ ] Record resolution.
 
 ## DELTA-005

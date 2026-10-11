@@ -75,8 +75,14 @@ stale:
 ## Versioning
 
 This project uses [Semantic Versioning 2.0.0](https://semver.org/).
-See [VERSION.txt](VERSION.txt) for the current version and [CHANGELOG.md](CHANGELOG.md) for release history.
+See [VERSION.txt](VERSION.txt) for the current version and [Changelog.txt](Changelog.txt) for release history.
 
 ## License
 
 [MIT](LICENSE)
+
+## Development
+
+See [docs/README.md](docs/README.md) for research, proposals, ADRs and conversation records.
+Observed defects are in [ISSUES.md](ISSUES.md); verified fixes and remaining steps are in [REMEDIATION.md](REMEDIATION.md).
+Run regression checks with `python -m unittest discover -s tests -v`.

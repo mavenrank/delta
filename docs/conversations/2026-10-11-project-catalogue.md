@@ -53,3 +53,12 @@ Fetch and checkout updates are separate. Publishing remains an explicit, reviewe
 ## Implementation and verification
 
 In progress. Append verified outcomes and any remaining scope here before the handoff.
+
+### Baseline batch
+
+Created the requested development records and local branch feat/project-catalogue.
+Released local baseline fixes as 0.3.1. Eight real fixture/config/version regression tests pass.
+DELTA-001, DELTA-002 and DELTA-003 are resolved; DELTA-004 is partially resolved.
+The user additionally authorized finishing the useful split detail-panel and sorting work from the
+saved stash after catalogue commits; integration will be verified against the new interface.
+The original stash remains preserved.

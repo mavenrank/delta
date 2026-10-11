@@ -59,6 +59,7 @@ class Commit:
 class Remote:
     name: str
     url: str
+    direction: str = "fetch"
 
 
 def remote_label(url: str) -> str:

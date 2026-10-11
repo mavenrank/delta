@@ -1,40 +1,33 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from typing import Iterator, Optional
+from typing import Iterator, Optional, TYPE_CHECKING
 
 from delta.git_info import Info
 from delta.git_ops import get_info
 
+if TYPE_CHECKING:
+    from delta.catalogue.models import Project
+
 _SKIP_DIRS = frozenset({
-    "node_modules", ".venv", "venv", "__pycache__",
-    ".next", ".nuxt", "dist", "build", ".cache",
-    "target", ".gradle", ".idea", ".vscode",
-    "env", ".env", "vendor", "Pods", "bin", "obj",
-    ".git", ".hg", ".svn", "site-packages",
-    ".langchain-venv", "ephemeral", "Runner",
-    "RunnerTests", "Flutter", "__pypackages__",
+    "node_modules", ".venv", "venv", "__pycache__", ".next", ".nuxt",
+    "dist", "build", ".cache", "target", ".gradle", ".idea", ".vscode",
+    "env", ".env", "vendor", "Pods", "bin", "obj", ".git", ".hg", ".svn",
+    "site-packages", ".langchain-venv", "ephemeral", "Runner", "RunnerTests",
+    "Flutter", "__pypackages__",
 })
-
 _PROJECT_MARKERS = frozenset({
-    "package.json", "go.mod", "Cargo.toml",
-    "requirements.txt", "pyproject.toml",
-    "Makefile", "CMakeLists.txt", "pom.xml",
-    "build.gradle", "package-lock.json",
-    "yarn.lock", "pnpm-lock.yaml",
-    "tsconfig.json", "composer.json",
-    "setup.py", "setup.cfg",
+    "package.json", "go.mod", "Cargo.toml", "requirements.txt", "pyproject.toml",
+    "Makefile", "CMakeLists.txt", "pom.xml", "build.gradle", "package-lock.json",
+    "yarn.lock", "pnpm-lock.yaml", "tsconfig.json", "composer.json", "setup.py", "setup.cfg",
 })
-
 _CODE_EXTS = frozenset({
-    ".go", ".py", ".js", ".ts", ".jsx", ".tsx",
-    ".c", ".cpp", ".h", ".hpp", ".rs", ".java",
-    ".rb", ".php", ".cs", ".swift", ".kt",
+    ".go", ".py", ".js", ".ts", ".jsx", ".tsx", ".c", ".cpp", ".h", ".hpp",
+    ".rs", ".java", ".rb", ".php", ".cs", ".swift", ".kt",
 })
-
-_CONTAINER_THRESHOLD = 3
 
 
 @dataclass
@@ -43,146 +36,123 @@ class Repo:
     name: str
     is_git: bool = False
     git_info: Optional[Info] = field(default=None)
+    is_bare: bool = False
+    discovery_error: str = ""
+    project: Optional[Project] = field(default=None)
 
 
 def scan_folders(folders: list[str]) -> list[Repo]:
     repos: list[Repo] = []
+    visited: set[str] = set()
     for folder in folders:
-        folder = os.path.normpath(os.path.expanduser(folder.strip().strip('"')))
-        if not os.path.isdir(folder):
-            continue
-        _walk(folder, repos, inside_git=False)
-    return _dedup(repos)
+        folder = os.path.abspath(os.path.expanduser(folder.strip().strip('"')))
+        if os.path.isdir(folder):
+            _walk(folder, repos, inside_project=False, visited=visited)
+    return repos
 
 
 def scan_folders_with_git_info(folders: list[str]) -> list[Repo]:
     repos = scan_folders(folders)
     for repo in repos:
-        if repo.is_git:
+        if repo.is_git and not repo.is_bare:
             repo.git_info = get_info(repo.path)
     return repos
 
 
 def scan_folders_streaming(folders: list[str]) -> Iterator[Repo]:
-    raw: list[Repo] = []
-    for folder in folders:
-        folder = os.path.normpath(os.path.expanduser(folder.strip().strip('"')))
-        if not os.path.isdir(folder):
-            continue
-        _walk(folder, raw, inside_git=False)
-    raw = _dedup(raw)
+    raw = scan_folders(folders)
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(raw)))) as executor:
         futures = {
             executor.submit(get_info, repo.path): repo
-            for repo in raw if repo.is_git
+            for repo in raw if repo.is_git and not repo.is_bare
         }
         for future in as_completed(futures):
             repo = futures[future]
             repo.git_info = future.result()
             yield repo
-
     for repo in raw:
-        if not repo.is_git:
+        if not repo.is_git or repo.is_bare:
             yield repo
 
 
-def _walk(root: str, repos: list[Repo], inside_git: bool) -> None:
+def _git_root(path: str) -> tuple[bool, bool]:
+    try:
+        result = subprocess.run(
+            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
+             "rev-parse", "--is-bare-repository"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if result.returncode:
+            return False, False
+        if result.stdout.strip() == "true":
+            return True, True
+        top = subprocess.run(
+            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", path,
+             "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, timeout=10,
+        )
+        valid = top.returncode == 0 and (
+            os.path.normcase(os.path.realpath(top.stdout.strip()))
+            == os.path.normcase(os.path.realpath(path))
+        )
+        return valid, False
+    except (OSError, subprocess.TimeoutExpired):
+        return False, False
+
+
+def _walk(root: str, repos: list[Repo], inside_project: bool, visited: set[str]) -> None:
+    if os.path.islink(root) or os.path.isjunction(root):
+        return
+    key = os.path.normcase(os.path.realpath(root))
+    if key in visited:
+        return
+    visited.add(key)
     try:
         entries = os.listdir(root)
-    except PermissionError:
+    except OSError:
         return
 
-    has_git = ".git" in entries
-
-    if has_git:
-        subrepo_count = _count_subrepos(root, entries)
-        is_container = subrepo_count >= _CONTAINER_THRESHOLD
-
-        if not is_container:
-            repos.append(Repo(path=root, name=os.path.basename(root), is_git=True))
-
-        for entry in entries:
-            full = os.path.join(root, entry)
-            if not os.path.isdir(full) or _should_skip(entry):
-                continue
-            _walk(full, repos, inside_git=True)
-        return
-
-    if not inside_git:
-        if _is_grouped_project(root, entries):
-            repos.append(Repo(path=root, name=os.path.basename(root), is_git=False))
+    marker = ".git" in entries
+    bare_marker = {"HEAD", "objects", "refs"}.issubset(entries)
+    if marker or bare_marker:
+        valid, bare = _git_root(root)
+        repos.append(Repo(
+            path=root, name=os.path.basename(root), is_git=valid, is_bare=bare,
+            discovery_error="" if valid else "Git marker could not be validated",
+        ))
+        inside_project = True
+        if bare:
             return
-
-        if _is_code_project(root, entries) and not _has_git_subrepo(root, entries):
-            repos.append(Repo(path=root, name=os.path.basename(root), is_git=False))
-            return
+    elif not inside_project and (_is_code_project(entries) or _is_grouped_project(root, entries)):
+        repos.append(Repo(path=root, name=os.path.basename(root)))
+        inside_project = True
 
     for entry in entries:
+        if entry in _SKIP_DIRS or entry.startswith("."):
+            continue
         full = os.path.join(root, entry)
-        if not os.path.isdir(full) or _should_skip(entry):
-            continue
-        _walk(full, repos, inside_git=inside_git)
-
-
-def _should_skip(name: str) -> bool:
-    return name in _SKIP_DIRS or name.startswith(".")
-
-
-def _count_subrepos(root: str, entries: list[str]) -> int:
-    count = 0
-    for entry in entries:
-        if not os.path.isdir(os.path.join(root, entry)) or _should_skip(entry):
-            continue
-        if os.path.isdir(os.path.join(root, entry, ".git")):
-            count += 1
-    return count
-
-
-def _has_git_subrepo(root: str, entries: list[str]) -> bool:
-    for entry in entries:
-        if not os.path.isdir(os.path.join(root, entry)) or _should_skip(entry):
-            continue
-        if os.path.isdir(os.path.join(root, entry, ".git")):
-            return True
-    return False
+        if os.path.isdir(full):
+            _walk(full, repos, inside_project=inside_project, visited=visited)
 
 
 def _is_grouped_project(root: str, entries: list[str]) -> bool:
     code_children = 0
     for entry in entries:
-        if not os.path.isdir(os.path.join(root, entry)) or _should_skip(entry):
+        full = os.path.join(root, entry)
+        if entry in _SKIP_DIRS or entry.startswith(".") or not os.path.isdir(full):
             continue
-        subdir = os.path.join(root, entry)
-        if os.path.isdir(os.path.join(subdir, ".git")):
-            return False
         try:
-            sub_entries = os.listdir(subdir)
-        except PermissionError:
+            child_entries = os.listdir(full)
+        except OSError:
             continue
-        for sub_entry in sub_entries:
-            if sub_entry in _PROJECT_MARKERS:
-                code_children += 1
-                break
+        if ".git" in child_entries:
+            return False
+        if _PROJECT_MARKERS.intersection(child_entries):
+            code_children += 1
     return code_children >= 2
 
 
-def _is_code_project(root: str, entries: list[str]) -> bool:
-    for entry in entries:
-        if entry == ".git":
-            return False
-        if entry in _PROJECT_MARKERS:
-            return True
-        _, ext = os.path.splitext(entry)
-        if ext.lower() in _CODE_EXTS:
-            return True
-    return False
-
-
-def _dedup(repos: list[Repo]) -> list[Repo]:
-    seen: set[str] = set()
-    result: list[Repo] = []
-    for repo in repos:
-        if repo.path not in seen:
-            seen.add(repo.path)
-            result.append(repo)
-    return result
+def _is_code_project(entries: list[str]) -> bool:
+    return bool(_PROJECT_MARKERS.intersection(entries)) or any(
+        os.path.splitext(entry)[1] in _CODE_EXTS for entry in entries
+    )
