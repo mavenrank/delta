@@ -13,6 +13,7 @@ from delta import config as config_mod
 from delta.gitstate import unpushed
 from delta.machines import load_projects, shared_path
 from delta.machines import save as save_snapshot
+from delta.machines import sync as sync_data
 from delta.projects import (
     HIDDEN,
     STATUSES,
@@ -81,6 +82,20 @@ def scan(quiet: bool = typer.Option(False, "--quiet", "-q")) -> None:
               f"{sum(1 for c in cs if unpushed(c))} unpushed, "
               f"{sum(1 for c in cs if c.get('private'))} private kept local)")
     out.print(f"Snapshot: {shared_path(cfg)}")
+
+
+@app.command()
+def sync(skip_scan: bool = typer.Option(False, "--no-scan", help="Sync without rescanning first.")) -> None:
+    """Scan, then commit/pull/push the data folder so every machine sees every other."""
+    from delta.gitstate import GitError
+
+    if not skip_scan:
+        scan(quiet=True)
+    try:
+        steps = sync_data(_cfg())
+    except GitError as exc:
+        _fail(str(exc))
+    out.print("Synced: " + (", ".join(steps) or "nothing to do"))
 
 
 @app.command("ls")

@@ -64,3 +64,38 @@ def load_projects(cfg: Config) -> tuple[Catalogue, list[Project], dict[str, dict
     catalogue = Catalogue.load(cfg.data)
     snaps = load_all(cfg)
     return catalogue, build(catalogue, snaps), snaps
+
+
+def sync(cfg: Config) -> list[str]:
+    """Commit this machine's snapshot and the catalogue, then pull --rebase and push (if a remote exists)."""
+    from delta.gitstate import GitError, git
+
+    data, log = cfg.data, []
+    if not (data / ".git").exists():
+        raise GitError(f"{data} is not a Git repository. Create one with a private remote "
+                       f"(git -C \"{data}\" init; git -C \"{data}\" remote add origin <url>), "
+                       "or sync the folder with Syncthing/Fleet instead.")
+    paths = [p for p in ("projects.yaml", f"machines/{cfg.machine_name}.json") if (data / p).exists()]
+    if paths:
+        git(data, "add", "--", *paths)
+    if git(data, "diff", "--cached", "--name-only").strip():
+        git(data, "-c", "user.name=delta", "-c", "user.email=delta@localhost", "commit", "-q",
+            "-m", f"delta: {cfg.machine_name} snapshot")
+        log.append("committed")
+    remotes = git(data, "remote").split()
+    if remotes and git(data, "rev-list", "-n1", "--all").strip():
+        remote = "origin" if "origin" in remotes else remotes[0]
+        branch = git(data, "symbolic-ref", "--short", "HEAD").strip()
+        if git(data, "ls-remote", "--heads", remote, branch, timeout=60).strip():
+            try:
+                git(data, "pull", "-q", "--rebase", remote, branch, timeout=120)
+            except GitError:
+                try:
+                    git(data, "rebase", "--abort")
+                except GitError:
+                    pass
+                raise
+            log.append("pulled")
+        git(data, "push", "-q", "-u", remote, "HEAD", timeout=120)
+        log.append("pushed")
+    return log
