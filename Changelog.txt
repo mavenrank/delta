@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+Sync over Tailscale ([ADR 0008](docs/adr/0008-peer-sync-over-ssh.md)).
+
+### Added
+- `delta sync` exchanges snapshots and catalogue edits with peers over SFTP (any SSH target, so
+  Tailscale MagicDNS names work) or with a local folder. Newest snapshot per machine wins. Only
+  newer files are uploaded. With no peers, it just scans, so a machine can serve as the hub.
+- `delta config peer <spec> [--remove]`.
+- `delta autosync [--every N] [--off] [--dry-run]` schedules quiet syncs with schtasks (hidden
+  window), launchd or cron. Output is logged to `~/.cache/delta/sync.log`.
+- Catalogue entries carry an `updated` timestamp and merge per entry.
+
+### Removed
+- Git-based sync of the data folder (commit / pull --rebase / push).
+
 ## [0.6.0] - 2026-12-08
 
 Lean, project-first rework ([proposal 0005](docs/proposals/0005-lean-project-first-rework.md),

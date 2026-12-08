@@ -9,7 +9,7 @@ Every project, on every machine. Delta answers:
 - Which T3 Code threads worked on each project?
 
 It is a small Python CLI with a terminal UI and a generated HTML dashboard. It uses native Git and
-reads only, apart from the explicit `fetch`, `pull` and `sync` commands.
+reads only, apart from the explicit `fetch`, `pull` (Git) and `sync` (SSH to your own peers) commands.
 
 ## Install
 
@@ -44,12 +44,22 @@ unless you pass `--all`. Projects with no status show `-`; they are flagged stal
 
 ## Across machines
 
-`delta scan` writes `machines/<machine>.json` into `data_dir` (default `~/.local/share/delta`), next to
-`projects.yaml`. Put `data_dir` somewhere every machine shares:
+`delta scan` writes this machine's snapshot to `data_dir/machines/<machine>.json` (default data dir
+`~/.local/share/delta`), next to `projects.yaml`. `delta sync` scans, then exchanges snapshots and
+catalogue edits with each peer over SFTP. That means plain SSH, so Tailscale hostnames just work:
 
-- **Git:** make it a repo with a *private* remote, then run `delta sync` on each machine
-  (scan, commit, pull --rebase, push).
-- **Syncthing / Fleet:** point `data_dir` at a synced folder and just run `delta scan`.
+```sh
+delta config peer ananth@friday-mba      # any ssh target; user@host:path for a non-default data dir
+delta sync                               # scan + swap with every peer (newest snapshot per machine wins)
+delta autosync --every 30                # schtasks / launchd / cron; `--off` removes it, `--dry-run` shows it
+```
+
+Sync is gossip: each machine downloads what the peer has and uploads only what is newer, so one
+always-on machine can act as the hub for the rest. A machine with no peers just scans and waits to
+be synced with. A peer can also be a local folder (Syncthing, a mounted drive). Catalogue entries
+merge by their `updated` time. Logs go to `~/.cache/delta/sync.log`.
+
+Current setup: `friday-mba` is the hub. `fjora` and `notebook14` list it as their peer.
 
 Checkouts sharing a remote (including GitHub + Codeberg mirrors) become one project automatically.
 Repos without remotes group by folder name; `delta set` pins anything that groups wrong.

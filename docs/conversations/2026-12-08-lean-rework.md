@@ -42,3 +42,15 @@ T3 thread linking, sync, HTML dashboard, TUI, fetch/pull, and the 0.6.0 release.
 
 The values document still needs the user's keep/drop marks. The shared data folder choice
 (private Git remote, Syncthing or Fleet) is the user's decision.
+
+## Follow-up: sync over Tailscale (0.7.0)
+
+The user asked for sync that works over Tailscale and left the design to the agent. Git-based sync
+was replaced with SFTP gossip between peers ([ADR 0008](../adr/0008-peer-sync-over-ssh.md)).
+
+Rollout:
+
+- `friday-mba` is the hub. It has no peers and a launchd job that scans every 30 minutes.
+- `fjora` and `notebook14` sync with `ananth@friday-mba` every 30 minutes (schtasks).
+- Fjora can't easily accept new SSH keys (its sshd needs elevation for admin keys), and Notebook14
+  has no inbound SSH. Both already reach the Mac, so the Mac relays.

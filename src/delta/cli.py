@@ -94,10 +94,13 @@ def sync(
     from delta.peers import sync as sync_peers
 
     cfg = _cfg()
-    if not cfg.peers:
-        _fail("No peers configured. Add one with: delta config peer user@host  (e.g. FrostyFjord@fjora)")
     if not skip_scan:
         scan(quiet=True)
+    if not cfg.peers:
+        if not quiet:
+            out.print("Scanned. No peers configured, so other machines must sync with this one "
+                      "(add one with: delta config peer user@host).")
+        return
     results = sync_peers(cfg)
     _log(cfg, results)
     for peer, outcome in results:

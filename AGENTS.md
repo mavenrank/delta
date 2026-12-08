@@ -14,5 +14,5 @@ Follow the user's current instructions first. Keep Delta small, native and local
   explicit files. Do not push without authorization.
 - SemVer. VERSION.txt holds only x.y.z; keep pyproject, __init__ and uv.lock aligned. Changelog.txt is canonical.
 - Use native Git. Inspection (scan, ls, show, report, TUI) must never contact remotes or write to repositories.
-  Only fetch, pull and sync touch the network; they skip private projects.
+  Only fetch, pull (Git remotes) and sync (SSH peers) touch the network. Private checkouts never leave the machine.
 - Tests use temporary repositories and data folders only (tests/helpers.TempHome), never the user's projects.

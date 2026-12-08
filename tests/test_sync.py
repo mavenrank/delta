@@ -53,7 +53,9 @@ class SyncTests(TempHome):
         self.assertEqual(result.exit_code, 1)
         self.assertIn("failed", result.output)
         self.write_config(peers=[])
-        self.assertIn("No peers configured", runner.invoke(app, ["sync"]).output)
+        result = runner.invoke(app, ["sync"])
+        self.assertEqual(result.exit_code, 0)
+        self.assertIn("No peers configured", result.output)
 
     def test_peer_spec_parsing(self):
         self.assertEqual(split("FrostyFjord@fjora"), ("FrostyFjord@fjora", ".local/share/delta"))
