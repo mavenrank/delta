@@ -160,7 +160,8 @@ def show(project: str) -> None:
     if p.threads:
         out.print("\n[bold]Threads[/]")
         for t in sorted(p.threads, key=lambda t: t.get("updated_at", ""), reverse=True):
-            out.print(f"  {t.get('updated_at', '')[:10]}  [dim]{t['machine']}[/]  {t.get('title', '')}")
+            out.print(f"  {t.get('updated_at', '')[:10]}  [dim]{t['machine']}[/]  {t.get('title', '')}"
+                      + (f"  [dim]{t['link']}[/]" if t.get("link") else ""))
     if e and (e.links or e.notes):
         out.print("\n[bold]Notes & links[/]")
         for link in e.links:
@@ -219,6 +220,7 @@ def set_fields(
     private: bool | None = typer.Option(None, "--private/--public", help="Keep out of shared snapshots."),
     successor: str | None = typer.Option(None, "--successor", help="Project that replaces this one."),
     note: str | None = typer.Option(None, "--note", "-n", help="Append a dated note."),
+    t3: list[str] = typer.Option([], "--t3", help="Claim every thread of this T3 project (by title)."),
 ) -> None:
     """Change a project's status, description, tags, privacy, successor or notes."""
     _check_status(status)
@@ -229,6 +231,7 @@ def set_fields(
         if value is not None:
             setattr(entry, field_name, value)
     entry.tags = [t for t in dict.fromkeys(entry.tags + list(tag)) if t not in untag]
+    entry.t3_projects = list(dict.fromkeys(entry.t3_projects + list(t3)))
     if note:
         from datetime import date
         entry.notes = (entry.notes + "\n" if entry.notes else "") + f"{date.today().isoformat()}: {note}"
@@ -277,6 +280,26 @@ def import_ideas(folder: str = typer.Argument("~/project_ideas", help="Folder ho
         added.append(pid)
     catalogue.save()
     out.print(f"Imported {len(added)} ideas" + (f": {', '.join(added)}" if added else ""))
+
+
+@app.command()
+def threads(
+    unlinked: bool = typer.Option(False, "--unlinked", "-u", help="Only threads not inside any checkout."),
+    limit: int = typer.Option(30, "--limit", "-n"),
+) -> None:
+    """Recent T3 threads on every machine, with the project each belongs to."""
+    _, projects, snaps = load_projects(_cfg())
+    owner = {(t["machine"], t["id"]): p.id for p in projects for t in p.threads}
+    rows = [(m, t) for m, s in snaps.items() for t in s.get("threads", []) if not t.get("archived")]
+    rows = [(m, t) for m, t in rows if not unlinked or (m, t["id"]) not in owner]
+    rows.sort(key=lambda mt: mt[1].get("updated_at", ""), reverse=True)
+    table = Table(box=None, pad_edge=False, header_style="bold dim")
+    for column in ("updated", "machine", "project", "thread"):
+        table.add_column(column, overflow="ellipsis", no_wrap=True)
+    for machine, t in rows[:limit]:
+        project = owner.get((machine, t["id"]))
+        table.add_row(t.get("updated_at", "")[:10], machine, project or f"[dim]{t.get('t3_project') or '-'}[/]", t["title"])
+    out.print(table)
 
 
 @app.command()

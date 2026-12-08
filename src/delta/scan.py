@@ -10,6 +10,7 @@ from pathlib import Path
 from delta import __version__
 from delta.config import Config, expand
 from delta.gitstate import inspect
+from delta.t3 import threads
 
 SKIP = frozenset({
     "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", "target", "vendor",
@@ -80,4 +81,5 @@ def scan(cfg: Config) -> dict:
     return {
         "machine": cfg.machine_name, "os": platform.system(), "delta": __version__,
         "taken_at": datetime.now(UTC).isoformat(timespec="seconds"), "checkouts": checkouts,
+        "threads": threads(cfg),
     }

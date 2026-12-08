@@ -30,6 +30,7 @@ class Entry:
     successor: str = ""
     notes: str = ""
     links: list[str] = field(default_factory=list)
+    t3_projects: list[str] = field(default_factory=list)
     created: str = field(default_factory=lambda: date.today().isoformat())
 
     def to_yaml(self) -> dict:
@@ -197,9 +198,10 @@ def build(catalogue: Catalogue, machines: dict[str, dict]) -> list[Project]:
         project.checkouts.sort(key=lambda mc: -(mc[1].get("last_commit") or 0))
 
     by_path = {(m, os.path.normcase(os.path.abspath(c["path"]))): p for p in groups.values() for m, c in p.checkouts}
+    by_t3 = {t.lower(): p for p in groups.values() if p.entry for t in p.entry.t3_projects}
     for machine, snap in machines.items():
         for thread in snap.get("threads", []):
-            target = _owner(machine, thread.get("path", ""), by_path)
+            target = by_t3.get((thread.get("t3_project") or "").lower()) or _owner(machine, thread.get("path", ""), by_path)
             if target:
                 target.threads.append({"machine": machine, **thread})
     return sorted(groups.values(), key=lambda p: -p.last_activity)
