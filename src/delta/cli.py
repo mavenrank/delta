@@ -6,6 +6,7 @@ import sys
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from delta import __version__
@@ -64,7 +65,8 @@ def _flags(project: Project) -> str:
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context) -> None:
     if ctx.invoked_subcommand is None:
-        list_projects(status=None, machine=None, attention=False, all_=False, as_json=False)
+        from delta.tui import DeltaApp
+        DeltaApp().run()
 
 
 @app.command()
@@ -137,31 +139,31 @@ def _epoch(iso: str | None) -> int:
     return iso_epoch(iso or "")
 
 
-@app.command()
-def show(project: str) -> None:
-    """Everything known about one project: copies, branches, threads, notes."""
-    _, _, _, p = _project(project)
-    e = p.entry
-    out.print(f"[bold]{p.name}[/] [dim]({p.id})[/]  {p.status or 'untracked'}{'  private' if p.private else ''}  {_flags(p)}")
+def detail(p: Project) -> str:
+    """Rich markup describing one project; shared by `show` and the TUI."""
+    e, x, lines = p.entry, escape, []
+    lines.append(f"[bold]{x(p.name)}[/] [dim]({p.id})[/]  {p.status or 'untracked'}"
+                 f"{'  private' if p.private else ''}  {_flags(p)}")
     if e and e.description:
-        out.print(e.description)
+        lines.append(x(e.description))
     for label, value in (("tags", ", ".join(e.tags) if e else ""), ("successor", e.successor if e else ""),
                          ("remotes", ", ".join(k for k in p.keys if not k.startswith("name:")))):
         if value:
-            out.print(f"[dim]{label}:[/] {value}")
+            lines.append(f"[dim]{label}:[/] {x(value)}")
     for machine, c in p.checkouts:
-        out.print(f"\n[bold cyan]{machine}[/] {c['path']}")
+        lines.append(f"\n[bold cyan]{x(machine)}[/] {x(c['path'])}")
         if not c.get("git"):
-            out.print(f"  not a Git repository - modified {ago(c.get('last_commit', 0))}")
+            lines.append(f"  not a Git repository - modified {ago(c.get('last_commit', 0))}")
             continue
         if c.get("error"):
-            out.print(f"  [red]{c['error'].splitlines()[0]}[/]")
+            lines.append(f"  [red]{x(c['error'].splitlines()[0])}[/]")
             continue
-        out.print(f"  on [bold]{c.get('branch') or 'detached'}[/] - {ago(c.get('last_commit', 0))} - {c.get('subject', '')}")
+        lines.append(f"  on [bold]{x(c.get('branch') or 'detached')}[/] - {ago(c.get('last_commit', 0))}"
+                     f" - {x(c.get('subject', ''))}")
         state = [f"{c[k]} {k}" for k in ("changed", "untracked", "stashes") if c.get(k)]
         if c.get("ahead") or c.get("behind"):
             state.append(f"+{c.get('ahead', 0)}/-{c.get('behind', 0)} vs {c.get('upstream')}")
-        out.print("  " + (", ".join(state) or "clean"))
+        lines.append("  " + x(", ".join(state) or "clean"))
         for b in c.get("branches", []):
             if b["gone"]:
                 track = "upstream deleted"
@@ -169,20 +171,26 @@ def show(project: str) -> None:
                 track = f"+{b['ahead']}/-{b['behind']} {b['upstream']}"
             else:
                 track = f"no upstream (also on {', '.join(b['on_remote'])})" if b.get("on_remote") else "local only"
-            out.print(f"  [dim]branch[/] {b['name']}  [dim]{track}[/]")
-        for r in c.get("remote_only", []):
-            out.print(f"  [dim]remote only[/] {r}")
+            lines.append(f"  [dim]branch[/] {x(b['name'])}  [dim]{x(track)}[/]")
+        lines += [f"  [dim]remote only[/] {x(r)}" for r in c.get("remote_only", [])]
     if p.threads:
-        out.print("\n[bold]Threads[/]")
+        lines.append("\n[bold]Threads[/]")
         for t in sorted(p.threads, key=lambda t: t.get("updated_at", ""), reverse=True):
-            out.print(f"  {t.get('updated_at', '')[:10]}  [dim]{t['machine']}[/]  {t.get('title', '')}"
-                      + (f"  [dim]{t['link']}[/]" if t.get("link") else ""))
+            lines.append(f"  {t.get('updated_at', '')[:10]}  [dim]{x(t['machine'])}[/]  {x(t.get('title', ''))}"
+                         + (f"  [dim]{x(t['link'])}[/]" if t.get("link") else ""))
     if e and (e.links or e.notes):
-        out.print("\n[bold]Notes & links[/]")
-        for link in e.links:
-            out.print(f"  {link}")
+        lines.append("\n[bold]Notes & links[/]")
+        lines += [f"  {x(link)}" for link in e.links]
         if e.notes:
-            out.print("  " + e.notes.replace("\n", "\n  "))
+            lines.append("  " + x(e.notes).replace("\n", "\n  "))
+    return "\n".join(lines)
+
+
+@app.command()
+def show(project: str) -> None:
+    """Everything known about one project: copies, branches, threads, notes."""
+    _, _, _, p = _project(project)
+    out.print(detail(p))
 
 
 def _entry(catalogue: Catalogue, project: Project) -> Entry:
