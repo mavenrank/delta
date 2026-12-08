@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
+import unittest
+from pathlib import Path
+from unittest import mock
 
 from typer.testing import CliRunner
 
@@ -70,3 +74,15 @@ class ScheduleTests(TempHome):
         flat = " ".join(result.output.split())
         self.assertTrue(any(word in flat for word in ("schtasks", "launchctl", "crontab")))
         self.assertIn("sync --quiet", flat)
+
+
+class SftpCommandTests(unittest.TestCase):
+    def test_glob_is_outside_quotes(self):
+
+        from delta import peers
+
+        with mock.patch.object(peers, "_sftp") as sftp, tempfile.TemporaryDirectory() as tmp:
+            peers.download("me@box", Path(tmp))
+        get = sftp.call_args.args[1][0]
+        self.assertIn('/machines/"*.json', get)
+

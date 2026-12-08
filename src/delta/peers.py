@@ -69,7 +69,8 @@ def download(spec: str, stage: Path) -> None:
         return
     _, rdir = split(spec)
     (stage / "machines").mkdir(parents=True, exist_ok=True)
-    _sftp(spec, [f"-get {_q(rdir + '/machines/*.json')} {_q(stage / 'machines')}",
+    # The glob must stay outside the quotes: Windows sftp escapes a quoted `*`.
+    _sftp(spec, [f"-get {_q(rdir + '/machines/')}*.json {_q(stage / 'machines')}",
                  f"-get {_q(rdir + '/projects.yaml')} {_q(stage / 'projects.yaml')}"])
 
 
