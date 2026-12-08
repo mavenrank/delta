@@ -318,6 +318,24 @@ def threads(
 
 
 @app.command()
+def report(
+    output: str | None = typer.Option(None, "--out", "-o", help="Where to write the HTML file."),
+    open_: bool = typer.Option(False, "--open", help="Open it in the browser."),
+) -> None:
+    """Write a self-contained HTML dashboard (kept out of the shared data folder)."""
+    from delta import report as report_mod
+
+    cfg = _cfg()
+    _, projects, snaps = load_projects(cfg)
+    path = config_mod.expand(output) if output else cfg.cache / "delta.html"
+    report_mod.write(path, report_mod.render(projects, snaps, cfg.stale_days))
+    out.print(f"Wrote {path}")
+    if open_:
+        import webbrowser
+        webbrowser.open(path.resolve().as_uri())
+
+
+@app.command()
 def version() -> None:
     """Print the version."""
     out.print(f"delta {__version__}")

@@ -60,3 +60,17 @@ class CatalogueCommandTests(TempHome):
         self.assertEqual(by_id["mesh-network"]["status"], "idea")
         self.assertIn("enables: file-transfer", by_id["mesh-network"]["notes"])
         self.assertEqual(by_id["tunevault"]["links"], ["t3-thread://v2/env/abc"])
+
+
+class ReportTests(TempHome):
+    def test_report_embeds_projects_safely(self):
+        make_repo(self.root / "Repos" / "site")
+        self.write_config(scan_folders=[str(self.root / "Repos")])
+        run("scan")
+        run("new", "evil </script> idea", "--force")
+        out_file = self.root / "out" / "d.html"
+        run("report", "--out", str(out_file))
+        html = out_file.read_text(encoding="utf-8")
+        self.assertIn('"id": "site"', html)
+        self.assertNotIn("evil </script>", html)
+        self.assertEqual(html.count("</script>"), 1)
