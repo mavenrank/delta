@@ -27,7 +27,12 @@ def plan(every: int, off: bool) -> tuple[str, list[list[str]], dict | None]:
         if off:
             return system, [["schtasks", "/Delete", "/F", "/TN", TASK]], None
         action = f'conhost.exe --headless "{exe}" sync --quiet'
-        return system, [["schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", str(every), "/TN", TASK, "/TR", action]], None
+        # schtasks defaults skip runs on battery; laptops must sync unplugged too.
+        settings = ("$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+                    "-StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10); "
+                    f"Set-ScheduledTask -TaskName '{TASK}' -Settings $s | Out-Null")
+        return system, [["schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", str(every), "/TN", TASK, "/TR", action],
+                        ["powershell", "-NoProfile", "-NonInteractive", "-Command", settings]], None
     if system == "Darwin":
         path = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
         domain = f"gui/{os.getuid()}"
