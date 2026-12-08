@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+Lean, project-first rework ([proposal 0005](docs/proposals/0005-lean-project-first-rework.md),
+[ADR 0007](docs/adr/0007-lean-project-first-core.md)). About 15,000 lines removed; Python source is now ~1,400 lines.
+
+### Added
+- Projects group checkouts that share any normalized remote (GitHub/Codeberg mirrors, SSH host aliases),
+  or a folder name when there is no remote. `projects.yaml` adds status, description, tags, successor,
+  notes, links and ideas that have no code yet.
+- Per-machine snapshots in `data_dir/machines/<machine>.json`. `delta sync` scans, commits, pulls
+  (rebase) and pushes the data folder when it is a Git repository.
+- Branch detail: upstream ahead/behind, deleted upstreams, branches with no upstream but a same-name
+  remote branch, remote-only branches, stash counts, and a `desync` flag when copies sit at different commits.
+- T3 Code threads (read-only from `statev2.sqlite`, subagents excluded) link to the checkout containing
+  their worktree or workspace, or to a project claiming their T3 project (`delta set --t3`).
+  `delta threads --unlinked` lists the rest. Optional `t3-thread://` links.
+- `new` (with near-duplicate warning), `set`, `link`, `import-ideas` for `~/project_ideas`.
+- `report`: one self-contained HTML dashboard with search, status/machine filters, attention view,
+  sortable columns, light/dark and a details drawer.
+- Textual TUI: filter, attention and archived toggles, background rescan, open in editor.
+- `fetch` and fast-forward-only `pull`, re-inspecting each checkout first and skipping private,
+  dirty, ahead and detached copies.
+- `private` flag (project or `private_folders`): kept in the local cache only and excluded from shared
+  snapshots and network actions.
+
+### Removed
+- React/Vite/Bun/shadcn GUI, FastAPI/uvicorn API, job queue and rate limiter.
+- Application layer, five-way ownership/publication classification, adoption review, publication
+  plans, folder-rule inheritance and declassification flows.
+- pydantic dependency, CLI contract fixture, mockups, screenshots and GUI/CLI guides.
+
+### Changed
+- Scans set `GIT_OPTIONAL_LOCKS=0` and use four Git processes per checkout; about 100 checkouts
+  rescan in roughly 3.5 seconds on Fjora (warm cache).
+- Commands: `scan`, `ls`, `show`, `threads`, `new`, `set`, `link`, `import-ideas`, `report`, `sync`,
+  `fetch`, `pull`, `config`, `version`; bare `delta` opens the TUI.
+
 ## [0.5.1] - 2026-10-11
 
 ### Fixed

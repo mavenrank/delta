@@ -3,6 +3,10 @@
 Draft collected 2026-12-08 from my threads and earlier project-manager attempts.
 Mark each item **keep**, **drop** or **later**. That marked list becomes the spec.
 
+> **0.6.0 (2026-12-08)** implements 1.1–1.7, 2.1–2.4, 3.1, 3.3–3.4, 4.1–4.4, 4.6 and section 5 as defaults.
+> 2.5 is reduced to one `private` flag. 2.6 (source library), 3.2 (accounts), 4.5 (commit graph) and
+> 4.7 (docs/skills) are not built. The "In 0.5.1?" column describes the old version.
+
 Sources:
 - **[J]** Delta v0.2 in June/Aug (`37e9425`, the only version on GitHub/Codeberg)
 - **[P]** `~/project_ideas`, the first attempt: an OpenCode project-manager agent with a Syncthing-synced catalogue

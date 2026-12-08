@@ -3,6 +3,8 @@
 Observed defects only. Fix checklists are in [REMEDIATION.md](REMEDIATION.md).
 Keep IDs and history after resolution. Feature plans belong in docs/proposals/ and ROADMAP.md.
 
+DELTA-001 to DELTA-014 concern code that 0.6.0 removed (ADR 0007). Their history is kept for reference.
+
 ## DELTA-001: Version values disagree
 Severity: medium. Status: resolved.
 Observed: 2026-10-11.

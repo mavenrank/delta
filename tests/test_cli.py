@@ -74,3 +74,15 @@ class ReportTests(TempHome):
         self.assertIn('"id": "site"', html)
         self.assertNotIn("evil </script>", html)
         self.assertEqual(html.count("</script>"), 1)
+
+
+class VersionTests(TempHome):
+    def test_versions_agree(self):
+        import tomllib
+        from pathlib import Path
+
+        from delta import __version__
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual((root / "VERSION.txt").read_text(encoding="utf-8").strip(), __version__)
+        self.assertEqual(tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"], __version__)
+        self.assertIn(__version__, run("version"))

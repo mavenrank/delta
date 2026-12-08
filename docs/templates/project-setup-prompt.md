@@ -4,7 +4,7 @@ Copy this into a development session and replace the placeholders. The template 
 
 ```text
 Work on <PROJECT_NAME> at <ABSOLUTE_PROJECT_PATH>.
-Its catalogue category is <public | reference | local | adopted | sensitive>.
+Its Delta status is <idea | active | paused | done | deprecated | archived>; it is <shared | private>.
 The requested task is <SPECIFIC_TASK>.
 
 First inspect the repository status, recent commits, stashes and existing AGENTS.md.
