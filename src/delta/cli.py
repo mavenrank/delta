@@ -13,7 +13,18 @@ from delta import config as config_mod
 from delta.gitstate import unpushed
 from delta.machines import load_projects, shared_path
 from delta.machines import save as save_snapshot
-from delta.projects import HIDDEN, Project, ago, find, iso_epoch
+from delta.projects import (
+    HIDDEN,
+    STATUSES,
+    Catalogue,
+    Entry,
+    Project,
+    ago,
+    find,
+    iso_epoch,
+    similar,
+    slug,
+)
 from delta.scan import scan as run_scan
 
 app = typer.Typer(no_args_is_help=False, add_completion=False, help="Delta: every project, on every machine.")
@@ -156,6 +167,116 @@ def show(project: str) -> None:
             out.print(f"  {link}")
         if e.notes:
             out.print("  " + e.notes.replace("\n", "\n  "))
+
+
+def _entry(catalogue: Catalogue, project: Project) -> Entry:
+    """The catalogue entry for a project, created (claiming its remotes/folders) if missing."""
+    if project.entry:
+        return project.entry
+    entry = Entry(id=project.id, name=project.name if project.name != project.id else "",
+                  remotes=[k for k in project.keys if not k.startswith("name:")],
+                  folders=[k[5:] for k in project.keys if k.startswith("name:")])
+    catalogue.entries.append(entry)
+    return entry
+
+
+def _check_status(status: str | None) -> None:
+    if status and status not in STATUSES:
+        _fail(f"Status must be one of: {', '.join(STATUSES)}")
+
+
+@app.command()
+def new(
+    name: str,
+    description: str = typer.Option("", "--description", "-d"),
+    tag: list[str] = typer.Option([], "--tag", "-t"),
+    status: str = typer.Option("idea", "--status", "-s"),
+    force: bool = typer.Option(False, "--force", help="Add even if similar projects exist."),
+) -> None:
+    """Record a new project idea (warns about near-duplicates first)."""
+    _check_status(status)
+    cfg = _cfg()
+    catalogue, projects, _ = load_projects(cfg)
+    pid = slug(name)
+    if any(p.id == pid for p in projects):
+        _fail(f"'{pid}' already exists: delta show {pid}")
+    near = similar(projects, name)
+    if near and not force:
+        _fail(f"Similar projects exist: {', '.join(near)}. Check them with 'delta show', or add --force.")
+    catalogue.entries.append(Entry(id=pid, name=name, status=status, description=description, tags=list(tag)))
+    catalogue.save()
+    out.print(f"Added [bold]{pid}[/] ({status})")
+
+
+@app.command("set")
+def set_fields(
+    project: str,
+    status: str | None = typer.Option(None, "--status", "-s", help=f"One of: {', '.join(STATUSES)}"),
+    name: str | None = typer.Option(None, "--name"),
+    description: str | None = typer.Option(None, "--description", "-d"),
+    tag: list[str] = typer.Option([], "--tag", "-t", help="Add a tag."),
+    untag: list[str] = typer.Option([], "--untag", help="Remove a tag."),
+    private: bool | None = typer.Option(None, "--private/--public", help="Keep out of shared snapshots."),
+    successor: str | None = typer.Option(None, "--successor", help="Project that replaces this one."),
+    note: str | None = typer.Option(None, "--note", "-n", help="Append a dated note."),
+) -> None:
+    """Change a project's status, description, tags, privacy, successor or notes."""
+    _check_status(status)
+    _, catalogue, _, p = _project(project)
+    entry = _entry(catalogue, p)
+    for field_name, value in (("status", status), ("name", name), ("description", description),
+                              ("private", private), ("successor", successor)):
+        if value is not None:
+            setattr(entry, field_name, value)
+    entry.tags = [t for t in dict.fromkeys(entry.tags + list(tag)) if t not in untag]
+    if note:
+        from datetime import date
+        entry.notes = (entry.notes + "\n" if entry.notes else "") + f"{date.today().isoformat()}: {note}"
+    catalogue.save()
+    out.print(f"Updated [bold]{entry.id}[/]" + (f" -> {entry.status}" if status else ""))
+
+
+@app.command()
+def link(project: str, ref: str, remove: bool = typer.Option(False, "--remove")) -> None:
+    """Attach a URL, thread link or note reference to a project."""
+    _, catalogue, _, p = _project(project)
+    entry = _entry(catalogue, p)
+    if remove:
+        entry.links = [x for x in entry.links if x != ref]
+    elif ref not in entry.links:
+        entry.links.append(ref)
+    catalogue.save()
+    out.print(f"{'Removed' if remove else 'Linked'} {ref} {'from' if remove else 'to'} [bold]{entry.id}[/]")
+
+
+IDEA_STATUS = {"concept": "idea", "in-progress": "active", "existing": "active", "done": "done", "archived": "archived"}
+
+
+@app.command("import-ideas")
+def import_ideas(folder: str = typer.Argument("~/project_ideas", help="Folder holding projects.json.")) -> None:
+    """Import the old project_ideas catalogue as ideas (existing ids are skipped)."""
+    path = config_mod.expand(folder) / "projects.json"
+    if not path.exists():
+        _fail(f"Not found: {path}")
+    cfg = _cfg()
+    catalogue, projects, _ = load_projects(cfg)
+    known = {p.id for p in projects}
+    added = []
+    for item in json.loads(path.read_text(encoding="utf-8")).get("projects", []):
+        pid = slug(item.get("id") or item.get("name", ""))
+        if pid in known:
+            continue
+        notes = "; ".join(f"{label}: {', '.join(item[key])}" for key, label in
+                          (("dependencies", "depends on"), ("enables", "enables")) if item.get(key))
+        catalogue.entries.append(Entry(
+            id=pid, name=item.get("name", ""), description=item.get("description", ""),
+            status=IDEA_STATUS.get(item.get("status", ""), "idea"), notes=notes,
+            tags=[f"layer-{item['layer']}"] if item.get("layer") else [],
+        ))
+        known.add(pid)
+        added.append(pid)
+    catalogue.save()
+    out.print(f"Imported {len(added)} ideas" + (f": {', '.join(added)}" if added else ""))
 
 
 @app.command()
