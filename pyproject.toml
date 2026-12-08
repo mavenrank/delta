@@ -1,24 +1,18 @@
 [project]
 name = "delta"
 version = "0.5.1"
-description = "A local project catalogue with CLI, TUI and an optional browser dashboard"
+description = "Every project, on every machine: a lean local project manager"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "pydantic>=2.13.4",
     "pyyaml>=6.0.3",
+    "rich>=13",
     "textual>=8.2.7",
     "typer>=0.26.7",
 ]
 
 [project.scripts]
 delta = "delta.cli:app"
-
-[project.optional-dependencies]
-web = [
-    "fastapi>=0.115,<1",
-    "uvicorn>=0.30,<1",
-]
 
 [build-system]
 requires = ["hatchling"]
@@ -27,11 +21,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/delta"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"src/delta/web/static" = "delta/web/static"
-
 [dependency-groups]
 dev = [
-    "httpx>=0.28,<1",
     "ruff>=0.17.0",
 ]

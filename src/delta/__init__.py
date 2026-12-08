@@ -1,3 +1,3 @@
-"""delta - a terminal UI tool for scanning and managing local Git repositories."""
+"""Delta: every project, on every machine."""
 
 __version__ = "0.5.1"

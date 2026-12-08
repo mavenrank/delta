@@ -1,62 +1,71 @@
+"""User configuration: ~/.config/delta/config.yaml (override with DELTA_CONFIG)."""
 from __future__ import annotations
 
 import os
+import platform
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
-
-from delta.persistence import atomic_write
 
 
-class ColumnsConfig(BaseModel):
-    repo: bool = True
-    branch: bool = True
-    status: bool = True
-    health: bool = True
-    remote: bool = True
-    last_commit: bool = True
-    path: str = "short"
+def config_path() -> Path:
+    return Path(os.environ.get("DELTA_CONFIG") or Path.home() / ".config" / "delta" / "config.yaml")
 
 
-class StaleConfig(BaseModel):
-    enabled: bool = True
-    threshold_days: int = 90
+def expand(value: str | os.PathLike) -> Path:
+    return Path(os.path.expandvars(os.path.expanduser(str(value).strip().strip('"'))))
 
 
-class Config(BaseModel):
-    scan_folders: list[str] = Field(default_factory=list)
-    editor: str = "code"
-    columns: ColumnsConfig = Field(default_factory=ColumnsConfig)
-    stale: StaleConfig = Field(default_factory=StaleConfig)
-    catalogue: str = ""
-    source_root: str = "~/SourceLibrary"
-    machine: str = ""
-    session_label: str = ""
-
-
-def default_path() -> str:
-    return str(Path.home() / ".config" / "delta" / "config.yaml")
-
-
-def load(path: str = "") -> Config:
-    target = Path(path or default_path()).expanduser()
-    if not target.exists():
-        return Config()
+def is_within(path: str | Path, folder: str | Path) -> bool:
     try:
-        data = yaml.safe_load(target.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        raise ValueError("invalid configuration YAML; correct the file before continuing") from exc
-    return Config.model_validate(data or {})
+        Path(os.path.normcase(os.path.abspath(path))).relative_to(os.path.normcase(os.path.abspath(folder)))
+        return True
+    except ValueError:
+        return False
 
 
-def save(cfg: Config, path: str = "") -> None:
-    target = Path(path or default_path()).expanduser()
-    atomic_write(target, yaml.safe_dump(cfg.model_dump(), sort_keys=False))
+@dataclass
+class Config:
+    scan_folders: list[str] = field(default_factory=lambda: ["~/Repos"])
+    data_dir: str = "~/.local/share/delta"
+    machine: str = ""
+    private_folders: list[str] = field(default_factory=list)
+    editor: str = "code"
+    stale_days: int = 90
+    t3_state: str = ""
+    t3_environment: str = ""
+
+    @property
+    def machine_name(self) -> str:
+        return self.machine or platform.node() or "this-machine"
+
+    @property
+    def data(self) -> Path:
+        return expand(self.data_dir)
+
+    @property
+    def cache(self) -> Path:
+        return expand(os.environ.get("DELTA_CACHE") or "~/.cache/delta")
+
+    def is_private_path(self, path: str) -> bool:
+        return any(is_within(path, expand(folder)) for folder in self.private_folders)
 
 
-def add_folder(cfg: Config, folder: str) -> None:
-    folder = os.path.abspath(os.path.expanduser(folder.strip().strip('"')))
-    if os.path.normcase(folder) in {os.path.normcase(p) for p in cfg.scan_folders}:
-        raise ValueError(f"folder already in config: {folder}")
-    cfg.scan_folders.append(folder)
+def load(path: Path | None = None) -> Config:
+    path = path or config_path()
+    if not path.exists():
+        return Config()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    fields = Config.__dataclass_fields__
+    return Config(**{k: v for k, v in raw.items() if k in fields and v is not None})
+
+
+def save(cfg: Config, path: Path | None = None) -> Path:
+    """Write known settings, keeping any unknown keys already in the file."""
+    path = path or config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+    existing.update(asdict(cfg))
+    path.write_text(yaml.safe_dump(existing, sort_keys=False), encoding="utf-8")
+    return path
