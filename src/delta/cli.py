@@ -14,7 +14,6 @@ from delta import config as config_mod
 from delta.gitstate import unpushed
 from delta.machines import load_projects, shared_path
 from delta.machines import save as save_snapshot
-from delta.machines import sync as sync_data
 from delta.projects import (
     HIDDEN,
     STATUSES,
@@ -87,17 +86,61 @@ def scan(quiet: bool = typer.Option(False, "--quiet", "-q")) -> None:
 
 
 @app.command()
-def sync(skip_scan: bool = typer.Option(False, "--no-scan", help="Sync without rescanning first.")) -> None:
-    """Scan, then commit/pull/push the data folder so every machine sees every other."""
-    from delta.gitstate import GitError
+def sync(
+    skip_scan: bool = typer.Option(False, "--no-scan", help="Sync without rescanning first."),
+    quiet: bool = typer.Option(False, "--quiet", "-q", help="Print only failures."),
+) -> None:
+    """Scan, then exchange snapshots and the catalogue with every peer (SSH over Tailscale, or a folder)."""
+    from delta.peers import sync as sync_peers
 
+    cfg = _cfg()
+    if not cfg.peers:
+        _fail("No peers configured. Add one with: delta config peer user@host  (e.g. FrostyFjord@fjora)")
     if not skip_scan:
         scan(quiet=True)
+    results = sync_peers(cfg)
+    _log(cfg, results)
+    for peer, outcome in results:
+        if not quiet or outcome.startswith("failed"):
+            out.print(f"[{'red' if outcome.startswith('failed') else 'green'}]{escape(peer)}[/] {escape(outcome)}")
+    if all(o.startswith("failed") for _, o in results):
+        raise typer.Exit(1)
+
+
+def _log(cfg: config_mod.Config, results: list[tuple[str, str]]) -> None:
+    """Append to ~/.cache/delta/sync.log (scheduled runs have no console)."""
+    from datetime import datetime
+
+    path = cfg.cache / "sync.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().isoformat(timespec="seconds")
+    lines = [f"{stamp} {peer} {outcome}" + "\n" for peer, outcome in results]
+    old = path.read_text(encoding="utf-8").splitlines(keepends=True)[-500:] if path.exists() else []
+    path.write_text("".join(old + lines), encoding="utf-8")
+
+
+@app.command()
+def autosync(
+    every: int = typer.Option(30, "--every", help="Minutes between syncs."),
+    off: bool = typer.Option(False, "--off", help="Remove the scheduled sync."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be registered."),
+) -> None:
+    """Schedule `delta sync` with the OS scheduler (Task Scheduler, launchd or cron)."""
+    from delta import schedule
+
+    if dry_run:
+        system, commands, plist = schedule.plan(every, off)
+        out.print(f"[dim]{system}[/]")
+        for command in commands:
+            out.print(escape(" ".join(command)))
+        if plist:
+            out.print(escape(str(plist)))
+        return
     try:
-        steps = sync_data(_cfg())
-    except GitError as exc:
+        system = schedule.apply(every, off)
+    except (RuntimeError, OSError) as exc:
         _fail(str(exc))
-    out.print("Synced: " + (", ".join(steps) or "nothing to do"))
+    out.print("Scheduled sync removed." if off else f"Sync scheduled every {every} min ({system}). Log: {_cfg().cache / 'sync.log'}")
 
 
 @app.command("ls")
@@ -227,7 +270,9 @@ def new(
     near = similar(projects, name)
     if near and not force:
         _fail(f"Similar projects exist: {', '.join(near)}. Check them with 'delta show', or add --force.")
-    catalogue.entries.append(Entry(id=pid, name=name, status=status, description=description, tags=list(tag)))
+    entry = Entry(id=pid, name=name, status=status, description=description, tags=list(tag))
+    entry.touch()
+    catalogue.entries.append(entry)
     catalogue.save()
     out.print(f"Added [bold]{pid}[/] ({status})")
 
@@ -258,6 +303,7 @@ def set_fields(
     if note:
         from datetime import date
         entry.notes = (entry.notes + "\n" if entry.notes else "") + f"{date.today().isoformat()}: {note}"
+    entry.touch()
     catalogue.save()
     out.print(f"Updated [bold]{entry.id}[/]" + (f" -> {entry.status}" if status else ""))
 
@@ -271,6 +317,7 @@ def link(project: str, ref: str, remove: bool = typer.Option(False, "--remove"))
         entry.links = [x for x in entry.links if x != ref]
     elif ref not in entry.links:
         entry.links.append(ref)
+    entry.touch()
     catalogue.save()
     out.print(f"{'Removed' if remove else 'Linked'} {ref} {'from' if remove else 'to'} [bold]{entry.id}[/]")
 
@@ -299,6 +346,7 @@ def import_ideas(folder: str = typer.Argument("~/project_ideas", help="Folder ho
             status=IDEA_STATUS.get(item.get("status", ""), "idea"), notes=notes,
             tags=[f"layer-{item['layer']}"] if item.get("layer") else [],
         ))
+        catalogue.entries[-1].touch()
         known.add(pid)
         added.append(pid)
     catalogue.save()
@@ -407,6 +455,18 @@ def config_path() -> None:
 def config_init() -> None:
     """Write the config file with all settings (keeps existing values)."""
     out.print(f"Wrote {config_mod.save(_cfg())}")
+
+
+@config_app.command("peer")
+def config_peer(spec: str, remove: bool = typer.Option(False, "--remove")) -> None:
+    """Add a sync peer: user@host[:data_dir] over SSH (Tailscale names work), or a folder path."""
+    cfg = _cfg()
+    if remove:
+        cfg.peers = [p for p in cfg.peers if p != spec]
+    elif spec not in cfg.peers:
+        cfg.peers.append(spec)
+    config_mod.save(cfg)
+    out.print(f"Peers: {', '.join(cfg.peers) or 'none'}")
 
 
 @config_app.command("add")

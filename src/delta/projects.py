@@ -32,6 +32,12 @@ class Entry:
     links: list[str] = field(default_factory=list)
     t3_projects: list[str] = field(default_factory=list)
     created: str = field(default_factory=lambda: date.today().isoformat())
+    updated: str = ""
+
+    def touch(self) -> None:
+        """Mark as edited now; sync keeps the newest edit of each entry."""
+        from datetime import UTC, datetime
+        self.updated = datetime.now(UTC).isoformat(timespec="seconds")
 
     def to_yaml(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v not in ("", [], False) or k in ("id", "status")}
@@ -55,6 +61,18 @@ class Catalogue:
         body = {"projects": [e.to_yaml() for e in sorted(self.entries, key=lambda e: e.id)]}
         tmp.write_text(yaml.safe_dump(body, sort_keys=False, allow_unicode=True), encoding="utf-8")
         os.replace(tmp, self.path)
+
+    def merge(self, other: Catalogue) -> int:
+        """Take entries from other that are new here or edited more recently. Returns the count taken."""
+        mine, taken = {e.id: e for e in self.entries}, 0
+        for theirs in other.entries:
+            here = mine.get(theirs.id)
+            if here is None or theirs.updated > here.updated:
+                if here is not None:
+                    self.entries.remove(here)
+                self.entries.append(theirs)
+                taken += 1
+        return taken
 
     def get(self, project_id: str) -> Entry | None:
         return next((e for e in self.entries if e.id == project_id), None)

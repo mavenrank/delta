@@ -31,6 +31,7 @@ class Config:
     data_dir: str = "~/.local/share/delta"
     machine: str = ""
     private_folders: list[str] = field(default_factory=list)
+    peers: list[str] = field(default_factory=list)
     editor: str = "code"
     stale_days: int = 90
     t3_state: str = ""
