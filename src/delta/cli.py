@@ -325,6 +325,46 @@ def threads(
     out.print(table)
 
 
+def _network(names: list[str], everything: bool, pull: bool, workers: int) -> None:
+    from delta.actions import run
+
+    cfg = _cfg()
+    _, projects, _ = load_projects(cfg)
+    if not names and not everything:
+        _fail("Name the projects to act on, or pass --all for every open project on this machine.")
+    try:
+        chosen = [find(projects, n) for n in names] if names else [p for p in projects if p.status not in HIDDEN]
+    except LookupError as exc:
+        _fail(str(exc))
+    results = run(chosen, cfg.machine_name, pull=pull, workers=workers)
+    for pid, path, outcome in results:
+        color = "red" if outcome.startswith("failed") else "dim" if outcome.startswith(("skipped", "up to")) else "green"
+        out.print(f"[{color}]{outcome:<12}[/] {pid}  [dim]{escape(path)}[/]")
+    scan(quiet=True)
+    if any(o.startswith("failed") for _, _, o in results):
+        raise typer.Exit(1)
+
+
+@app.command()
+def fetch(
+    projects: list[str] = typer.Argument(None, help="Project ids (default: none; see --all)."),
+    everything: bool = typer.Option(False, "--all", help="Every open project on this machine."),
+    workers: int = typer.Option(2, "--workers", "-w", help="Parallel Git processes."),
+) -> None:
+    """Download remote history (never changes your files). Skips private projects."""
+    _network(projects or [], everything, pull=False, workers=workers)
+
+
+@app.command()
+def pull(
+    projects: list[str] = typer.Argument(None, help="Project ids (default: none; see --all)."),
+    everything: bool = typer.Option(False, "--all", help="Every open project on this machine."),
+    workers: int = typer.Option(2, "--workers", "-w", help="Parallel Git processes."),
+) -> None:
+    """Fast-forward clean checkouts to their upstream. Skips dirty, ahead, detached and private copies."""
+    _network(projects or [], everything, pull=True, workers=workers)
+
+
 @app.command()
 def report(
     output: str | None = typer.Option(None, "--out", "-o", help="Where to write the HTML file."),
