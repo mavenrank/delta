@@ -55,10 +55,21 @@ class Hub:
         self.queue: queue.Queue[dict] = queue.Queue()
         self.sync_every, self.idle_exit = sync_every, idle_exit
         self.stop = threading.Event()
+        self.data_version = 1  # bumps only when projects/snapshots change (jobs alone don't)
+        self._cfg: tuple[float, config_mod.Config] | None = None
+        self._state: tuple[int, int, dict] | None = None
 
-    @staticmethod
-    def cfg() -> config_mod.Config:
-        return config_mod.load()  # re-read: the CLI may change it while the app runs
+    def cfg(self) -> config_mod.Config:
+        """The config, re-read only when its file changes (the CLI may edit it while the app runs)."""
+        path = config_mod.config_path()
+        mtime = path.stat().st_mtime if path.exists() else 0.0
+        if self._cfg is None or self._cfg[0] != mtime:
+            self._cfg = (mtime, config_mod.load())
+        return self._cfg[1]
+
+    def data_changed(self) -> None:
+        self.data_version += 1
+        self.bump()
 
     def bump(self) -> None:
         with self.changed:
@@ -94,7 +105,7 @@ class Hub:
             except Exception as exc:  # noqa: BLE001 - one bad job must not stop the queue
                 job["state"], job["lines"] = "failed", [f"failed: {exc}"]
             job["finished"] = time.time()
-            self.bump()
+            self.data_changed()  # jobs write snapshots; don't wait for the watcher
 
     def run(self, job: dict) -> list[str]:
         cfg = self.cfg()
@@ -124,36 +135,51 @@ class Hub:
     # ---- background loops ---------------------------------------------------------------------
     def watcher(self, server: ThreadingHTTPServer) -> None:
         """Bump the version when files change on disk; queue periodic syncs; exit when idle."""
-        last_sig, next_sync = None, time.time()
+        last_sig, started = None, time.time()
         while not self.stop.wait(2):
             cfg = self.cfg()
             files = [cfg.data / "projects.yaml", local_path(cfg), *(cfg.data / "machines").glob("*.json")]
             sig = tuple(sorted((str(f), f.stat().st_mtime_ns) for f in files if f.exists()))
             if sig != last_sig:
                 if last_sig is not None:
-                    self.bump()
+                    self.data_changed()
                 last_sig = sig
-            if self.sync_every and time.time() >= next_sync:
+            if self.sync_every and self._sync_due(cfg, opening=time.time() - started < 10):
                 self.submit("sync", label="auto sync")
-                next_sync = time.time() + self.sync_every * 60
             idle = self.clients == 0 and time.time() - self.last_seen > self.idle_exit
             working = any(j["state"] in ("queued", "running") for j in self.jobs)
             if self.idle_exit and idle and not working:
                 self.stop.set()
                 server.shutdown()
 
+    def _sync_due(self, cfg: config_mod.Config, opening: bool) -> bool:
+        """Sync when this machine's snapshot is older than the interval (2 min when the app opens).
+
+        A scheduled `delta sync` refreshes the snapshot too, so the app doesn't duplicate it."""
+        if any(j["kind"] == "sync" and j["state"] in ("queued", "running") for j in self.jobs):
+            return False
+        snapshot = local_path(cfg)
+        age = time.time() - snapshot.stat().st_mtime if snapshot.exists() else float("inf")
+        return age > (120 if opening else self.sync_every * 60)
+
     # ---- read model ---------------------------------------------------------------------------
-    def state(self) -> dict:
+    def state(self, since: int = 0) -> dict:
+        """Everything the window shows. Projects are omitted when the caller already has this data version."""
         cfg = self.cfg()
-        _, projects, snaps = load_projects(cfg)
-        return {
-            "version": self.version, "app": __version__, "machine": cfg.machine_name, "peers": cfg.peers,
-            "staleDays": cfg.stale_days, "statuses": STATUSES, "hidden": HIDDEN,
-            "machines": {m: {"taken_at": s.get("taken_at", ""), "os": s.get("os", ""), "delta": s.get("delta", ""),
-                             "checkouts": len(s.get("checkouts", []))} for m, s in snaps.items()},
-            "projects": [p.summary() for p in projects],
-            "jobs": [{k: v for k, v in j.items()} for j in reversed(self.jobs)],
-        }
+        if self._state is None or self._state[0] != self.data_version:
+            version = self.data_version
+            _, projects, snaps = load_projects(cfg)
+            self._state = (version, 0, {
+                "machine": cfg.machine_name, "peers": cfg.peers, "staleDays": cfg.stale_days,
+                "machines": {m: {"taken_at": s.get("taken_at", ""), "os": s.get("os", ""), "delta": s.get("delta", ""),
+                                 "checkouts": len(s.get("checkouts", []))} for m, s in snaps.items()},
+                "projects": [p.summary() for p in projects],
+            })
+        data = dict(self._state[2])
+        if since == self._state[0]:
+            data.pop("projects")
+        return {**data, "version": self.version, "dataVersion": self._state[0], "app": __version__,
+                "statuses": STATUSES, "hidden": HIDDEN, "jobs": [dict(j) for j in reversed(self.jobs)]}
 
     def local_checkout(self, path: str) -> str:
         """Only paths this machine reported may be inspected or opened."""
@@ -202,7 +228,7 @@ class Hub:
                 entry.notes = str(body["notes"])
             entry.touch()
             catalogue.save()
-        self.bump()
+        self.data_changed()
         return {"id": entry.id}
 
     def _new(self, catalogue: Catalogue, projects: list, body: dict) -> dict:
@@ -223,7 +249,7 @@ class Hub:
         entry.touch()
         catalogue.entries.append(entry)
         catalogue.save()
-        self.bump()
+        self.data_changed()
         return {"id": pid}
 
     def open_path(self, path: str, how: str) -> None:
@@ -234,6 +260,9 @@ class Hub:
             os.startfile(path)
         else:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
+STATIC = {"Geist-Variable.woff2": "font/woff2", "GeistMono-Variable.woff2": "font/woff2"}
 
 
 def _page(token: str) -> bytes:
@@ -250,11 +279,11 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
         def log_message(self, *args) -> None:  # quiet
             pass
 
-        def _send(self, code: int, body: bytes, kind: str = "application/json") -> None:
+        def _send(self, code: int, body: bytes, kind: str = "application/json", cache: str = "no-store") -> None:
             self.send_response(code)
-            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Type", kind if kind.startswith("font/") else kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -282,8 +311,12 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
             try:
                 if url.path == "/":
                     self._send(200, _page(hub.token), "text/html")
+                elif url.path.startswith("/static/") and url.path[8:] in STATIC:
+                    body = resources.files("delta").joinpath("static", url.path[8:]).read_bytes()
+                    self._send(200, body, STATIC[url.path[8:]], "public, max-age=31536000, immutable")
                 elif url.path == "/api/state":
-                    self._json(hub.state())
+                    since = parse_qs(url.query).get("since", ["0"])[0]
+                    self._json(hub.state(int(since) if since.isdigit() else 0))
                 elif url.path == "/api/history":
                     self._json(hub.history(parse_qs(url.query).get("path", [""])[0]))
                 elif url.path == "/api/events":
@@ -369,7 +402,8 @@ def running(port: int = PORT) -> bool:
 def start_background(port: int, sync_every: int, log: Path) -> None:
     """Start the server as a detached process with no console window."""
     log.parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, "-m", "delta", "app", "--serve", "--port", str(port), "--every", str(sync_every)]
+    # Run the server module directly: it skips the CLI's imports (Typer, Rich), about 10 MiB less.
+    command = [sys.executable, "-m", "delta.server", "--port", str(port), "--every", str(sync_every)]
     kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": log.open("a"), "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -402,3 +436,14 @@ def open_window(url: str) -> None:
     else:
         import webbrowser
         webbrowser.open(url)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="delta.server", description="Serve the Delta app on 127.0.0.1.")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--every", type=int, default=10, help="minutes between automatic syncs (0 = off)")
+    parser.add_argument("--idle-exit", type=int, default=120, help="seconds without a window before exiting (0 = never)")
+    args = parser.parse_args()
+    serve(args.port, args.every, args.idle_exit)

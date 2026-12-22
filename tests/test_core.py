@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from pathlib import Path
 
 from delta.config import Config, load
 from delta.gitstate import inspect, remote_key, unpushed
@@ -139,3 +140,52 @@ class SnapshotTests(TempHome):
     def test_missing_config_reads_defaults_without_writing(self):
         self.assertEqual(load().scan_folders, Config().scan_folders)
         self.assertFalse((self.root / "config.yaml").exists())
+
+
+class InspectEdgeCaseTests(unittest.TestCase):
+    def test_worktree_remotes_stash_and_detached_head(self):
+        import tempfile
+
+        from delta.gitstate import inspect
+        from tests.helpers import commit_file, git, make_repo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp) / "main")
+            git(repo, "remote", "add", "origin", "git@github.com:someone/thing.git")
+            git(repo, "remote", "add", "mirror", "https://codeberg.org/someone/thing.git")
+            (repo / "README.txt").write_text("edited\n", encoding="utf-8")
+            git(repo, "stash", "push", "-q")
+            info = inspect(repo)
+            self.assertEqual(info["stashes"], 1)
+            self.assertEqual(set(info["remotes"]), {"origin", "mirror"})
+            self.assertGreater(info["last_commit"], 0)
+
+            worktree = Path(tmp) / "wt"
+            git(repo, "worktree", "add", "-q", "-b", "side", str(worktree))
+            self.assertEqual(inspect(worktree)["remotes"]["origin"], "git@github.com:someone/thing.git")
+
+            commit_file(repo, "b.txt", "b\n", "second")
+            git(repo, "checkout", "-q", "--detach", "HEAD~1")
+            commit_file(repo, "c.txt", "c\n", "only on a detached head")
+            detached = inspect(repo)
+            self.assertTrue(detached["detached"])
+            self.assertEqual(detached["subject"], "only on a detached head")
+
+
+class DiscoverTests(unittest.TestCase):
+    def test_nested_repos_found_but_wide_data_folders_skipped(self):
+        import tempfile
+
+        from delta.scan import WIDE, discover
+        from tests.helpers import make_repo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outer = make_repo(root / "outer")
+            make_repo(outer / "tmp" / "inner-clone")
+            data = outer / "data"
+            for i in range(WIDE + 1):
+                (data / f"item-{i}").mkdir(parents=True)
+            make_repo(data / "item-0" / "buried")
+            found = {p.name for p, is_git in discover([str(root)]) if is_git}
+            self.assertEqual(found, {"outer", "inner-clone"})

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+### Changed
+- **App redesign.**
+  - Pure black, one violet accent, Geist and Geist Mono (bundled, OFL; no network needed).
+  - Line icons in one inline sprite.
+  - Columns adapt to window width.
+  - The status of any row changes from one shared menu.
+  - Home paths show as `~`.
+- **Smoother scrolling.**
+  - Rows re-render only when their content changes, and never mid-scroll.
+  - Off-screen rows skip rendering.
+  - Hover effects pause while scrolling, and the row hover fade was removed.
+  - With the CPU throttled 4x during live updates, the worst frame went from 137 ms to 13 ms.
+- **Lighter live updates.** The server caches the project list and only resends it when data
+  changed. A job-only update is about 0.6 KB instead of 123 KB.
+- **Faster scans: about 1.35 s instead of 2.8 s for 108 checkouts.**
+  - Two git processes per repo instead of four or five: the stash count comes from
+    `status --show-stash`, the last commit from `for-each-ref`, and remotes are read from the
+    config file.
+  - One directory read per folder.
+  - Folders with more than 150 subfolders are treated as data and not descended into. This cut
+    the walk from 37,848 to 11,160 directories.
+- The app re-reads its config only when the file changes. It skips its own auto sync when the
+  scheduled sync has refreshed recently, and it starts its server without the CLI libraries.
+
 ## [0.8.0] - 2026-12-22
 
 A live desktop-style app ([ADR 0009](docs/adr/0009-live-local-app.md)).

@@ -1,4 +1,4 @@
-"""Read-only Git inspection. One checkout costs four git processes (five with stashes)."""
+"""Read-only Git inspection. One checkout costs two git processes."""
 from __future__ import annotations
 
 import os
@@ -46,43 +46,93 @@ def _count(pattern: str, text: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+def _config_file(path: Path) -> Path | None:
+    """The repository's config file, following worktree/submodule gitfiles; None if unsure."""
+    dot = path / ".git"
+    if dot.is_dir():
+        return dot / "config"
+    try:
+        text = dot.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    gitdir = Path(text[7:].strip())
+    gitdir = gitdir if gitdir.is_absolute() else (path / gitdir)
+    common = gitdir / "commondir"
+    if common.exists():
+        gitdir = gitdir / common.read_text(encoding="utf-8").strip()
+    return gitdir / "config"
+
+
+def _remotes(path: Path) -> dict[str, str]:
+    """Remote URLs read straight from the config file (no process); falls back to git for includes."""
+    config = _config_file(path)
+    try:
+        lines = config.read_text(encoding="utf-8", errors="replace").splitlines() if config else None
+    except OSError:
+        lines = None
+    if lines is None or any(re.match(r"\s*\[\s*include", line, re.IGNORECASE) for line in lines):
+        try:
+            out = git(path, "config", "--get-regexp", r"^remote\..*\.url$").splitlines()
+        except GitError:
+            return {}
+        return {line.split(" ", 1)[0][7:-4]: line.split(" ", 1)[1] for line in out if " " in line}
+    remotes, section = {}, None
+    for line in lines:
+        if header := re.match(r'\s*\[\s*remote\s+"(.+)"\s*\]', line):
+            section = header.group(1)
+        elif re.match(r"\s*\[", line):
+            section = None
+        elif section and (value := re.match(r"\s*url\s*=\s*(.*?)\s*$", line, re.IGNORECASE)):
+            remotes.setdefault(section, value.group(1).strip('"'))
+    return remotes
+
+
 def inspect(path: str | Path) -> dict:
+    """Two git processes per checkout: status (with stash count) and for-each-ref (with commit info)."""
     path = Path(path)
     info: dict = {"path": str(path), "name": path.name, "git": True}
     try:
-        status = git(path, "status", "--porcelain=v2", "--branch")
+        status = git(path, "status", "--porcelain=v2", "--branch", "--show-stash")
     except GitError as exc:
         info["error"] = str(exc)[:300]
         return info
-    head = upstream = None
-    ahead = behind = changed = untracked = 0
+    head = upstream = oid = None
+    ahead = behind = changed = untracked = stashes = 0
     for line in status.splitlines():
         if line.startswith("# branch.head "):
             head = line[14:]
+        elif line.startswith("# branch.oid "):
+            oid = line[13:]
         elif line.startswith("# branch.upstream "):
             upstream = line[18:]
         elif line.startswith("# branch.ab "):
             a, b = line[12:].split()
             ahead, behind = int(a), -int(b)
+        elif line.startswith("# stash "):
+            stashes = int(line[8:])
         elif line[:2] in ("1 ", "2 ", "u "):
             changed += 1
         elif line.startswith("? "):
             untracked += 1
     info.update(branch=None if head == "(detached)" else head, detached=head == "(detached)",
-                upstream=upstream, ahead=ahead, behind=behind, changed=changed, untracked=untracked)
+                upstream=upstream, ahead=ahead, behind=behind, changed=changed, untracked=untracked, stashes=stashes)
 
-    refs = git(path, "for-each-ref", "--format=%(refname)%09%(upstream:short)%09%(upstream:track,nobracket)",
-               "refs/heads", "refs/remotes", "refs/stash")
-    branches, remote_branches, has_stash = [], [], False
+    refs = git(path, "for-each-ref",
+               "--format=%(refname)%09%(upstream:short)%09%(upstream:track,nobracket)%09%(objectname)"
+               "%09%(committerdate:unix)%09%(contents:subject)", "refs/heads", "refs/remotes")
+    branches, remote_branches, commits = [], [], {}
     for line in refs.splitlines():
-        ref, up, track = (line.split("\t") + ["", ""])[:3]
+        ref, up, track, sha, when, subject = (line.split("\t", 5) + [""] * 5)[:6]
+        commits.setdefault(sha, (int(when or 0), subject))
+        if ref == f"refs/heads/{head}":
+            commits[sha] = (int(when or 0), subject)
         if ref.startswith("refs/heads/"):
             branches.append({"name": ref[11:], "upstream": up or None, "gone": track == "gone",
                              "ahead": _count(r"ahead (\d+)", track), "behind": _count(r"behind (\d+)", track)})
         elif ref.startswith("refs/remotes/") and not ref.endswith("/HEAD"):
             remote_branches.append(ref[13:])
-        elif ref == "refs/stash":
-            has_stash = True
     for b in branches:
         if not b["upstream"]:
             b["on_remote"] = [r for r in remote_branches if r.split("/", 1)[-1] == b["name"]]
@@ -90,18 +140,18 @@ def inspect(path: str | Path) -> dict:
     local = {b["name"] for b in branches}
     info["branches"] = branches
     info["remote_only"] = [r for r in remote_branches if r not in tracked and r.split("/", 1)[-1] not in local]
-    info["stashes"] = int(git(path, "rev-list", "--walk-reflogs", "--count", "refs/stash").strip() or 0) if has_stash else 0
 
-    try:
-        sha, when, subject = git(path, "log", "-1", "--format=%H%x09%ct%x09%s").rstrip("\n").split("\t", 2)
-        info.update(head=sha, last_commit=int(when), subject=subject)
-    except (GitError, ValueError):
+    if oid in commits:
+        info.update(head=oid, last_commit=commits[oid][0], subject=commits[oid][1])
+    elif oid and oid != "(initial)":  # detached at a commit no ref points to
+        try:
+            sha, when, subject = git(path, "log", "-1", "--format=%H%x09%ct%x09%s").rstrip("\n").split("\t", 2)
+            info.update(head=sha, last_commit=int(when), subject=subject)
+        except (GitError, ValueError):
+            info.update(head=oid, last_commit=0, subject="")
+    else:
         info.update(head=None, last_commit=0, subject="")
-    try:
-        lines = git(path, "config", "--get-regexp", r"^remote\..*\.url$").splitlines()
-    except GitError:
-        lines = []
-    info["remotes"] = {line.split(" ", 1)[0][7:-4]: line.split(" ", 1)[1] for line in lines if " " in line}
+    info["remotes"] = _remotes(path)
     return info
 
 

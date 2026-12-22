@@ -18,47 +18,59 @@ SKIP = frozenset({
 })
 
 
-def _is_repo(path: Path) -> bool:
-    return (path / ".git").exists()
-
-
-def _children(path: Path) -> list[Path]:
+def _list(path: str) -> tuple[bool, list[str]]:
+    """One directory read: (has .git, child folders worth descending into)."""
     try:
-        entries = sorted(os.scandir(path), key=lambda e: e.name.lower())
+        with os.scandir(path) as entries:
+            has_git, children = False, []
+            for e in entries:
+                if e.name == ".git":
+                    has_git = True
+                elif (e.name not in SKIP and not e.name.startswith(".") and e.is_dir(follow_symlinks=False)
+                      and not e.is_junction()):
+                    children.append(e.path)
     except OSError:
-        return []
-    return [Path(e.path) for e in entries
-            if e.name not in SKIP and not e.name.startswith(".") and e.is_dir(follow_symlinks=False)
-            and not os.path.isjunction(e.path)]
+        return False, []
+    return has_git, sorted(children, key=str.lower)
 
 
-def _repos_under(path: Path, depth: int) -> list[Path]:
-    found = [path] if _is_repo(path) else []
-    if depth > 0:
-        for child in _children(path):
+WIDE = 150  # a folder with more subfolders than this is data (per-item dirs), not code
+
+
+def _repos_under(path: str, depth: int) -> list[str]:
+    has_git, children = _list(path)
+    found = [path] if has_git else []
+    if depth > 0 and len(children) <= WIDE:
+        for child in children:
             found += _repos_under(child, depth - 1)
     return found
 
 
 def discover(folders: list[str], max_depth: int = 6) -> list[tuple[Path, bool]]:
-    """Return (path, is_git). A top-level folder with no repo inside counts as a non-Git project."""
+    """Return (path, is_git). A top-level folder with no repo inside counts as a non-Git project.
+
+    Repos nested inside repos (clones under tmp/, vendored projects) are found too."""
     found: dict[str, tuple[Path, bool]] = {}
 
-    def add(path: Path, is_git: bool) -> None:
-        found.setdefault(os.path.normcase(os.path.realpath(path)), (path, is_git))
+    def add(path: str, is_git: bool) -> None:
+        found.setdefault(os.path.normcase(os.path.realpath(path)), (Path(path), is_git))
 
+    roots = []
     for folder in folders:
         root = expand(folder)
-        if not root.is_dir():
-            continue
-        root_is_repo = _is_repo(root)
+        if root.is_dir():
+            root_is_repo, children = _list(str(root))
+            roots.append((str(root), root_is_repo, children))
+    jobs = [child for _, _, children in roots for child in children]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        walked = dict(zip(jobs, pool.map(lambda c: _repos_under(c, max_depth), jobs), strict=True))
+    for root, root_is_repo, children in roots:
         if root_is_repo:
             add(root, True)
-        for child in _children(root):
-            repos = _repos_under(child, max_depth)
-            for repo in repos:
+        for child in children:
+            for repo in walked[child]:
                 add(repo, True)
-            if not repos and not root_is_repo:
+            if not walked[child] and not root_is_repo:
                 add(child, False)
     return list(found.values())
 
