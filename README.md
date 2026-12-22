@@ -42,6 +42,18 @@ delta import-ideas ~/project_ideas           # bring in the old OpenCode/Syncthi
 Statuses: `idea`, `active`, `paused`, `done`, `deprecated`, `archived`. The last three are hidden
 unless you pass `--all`. Projects with no status show `-`; they are flagged stale after `stale_days`.
 
+## The app
+
+```sh
+delta app                  # opens a window; the server stops by itself after the window closes
+```
+
+The app is a live view of every project on every machine. Set status right in the table, and open
+a project for its copies, commit graph, T3 threads, notes and links. **Sync all machines** asks
+peers to rescan, then pulls everything in. Scan, sync, fetch and pull run in a background queue,
+and the window updates by itself whenever new data arrives, including from the scheduled sync.
+It serves 127.0.0.1 only. `delta app --foreground` keeps the server in your terminal.
+
 ## Across machines
 
 `delta scan` writes this machine's snapshot to `data_dir/machines/<machine>.json` (default data dir

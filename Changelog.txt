@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+A live desktop-style app ([ADR 0009](docs/adr/0009-live-local-app.md)).
+
+### Added
+- `delta app` opens a chromeless Edge/Chrome window on a local server (127.0.0.1 only, stdlib, no
+  build step). The server starts in the background and stops itself about two minutes after the
+  last window closes.
+- Live updates: the window refreshes the moment snapshots or the catalogue change on disk, whether
+  the change came from the app, the CLI or the scheduled sync.
+- Background queue for scan, sync, fetch and pull. Only one job runs at a time, and duplicate
+  requests are merged. While the app is open, it syncs every 10 minutes (`--every`).
+- "Sync all machines" first asks each SSH peer to rescan itself, so the hub's data is current.
+  The CLI equivalent is `delta sync --rescan-peers`.
+- Views: open, needs attention, no status yet, ideas, active, paused, gone quiet, done & archived.
+  Filter by machine, with per-machine freshness.
+- Status can be set inline in the table. The project drawer has four tabs:
+  - **Overview:** editable name, status, description, tags, successor, privacy, links and dated notes.
+  - **Copies:** each machine's branch, tracking and state; open in editor or folder; fetch and pull.
+  - **History:** live commit graph, uncommitted files and stashes for copies on this machine.
+  - **Threads:** linked T3 threads.
+- "New idea" dialog with a near-duplicate warning. Keyboard: `/` search, `n` new idea, `j`/`k`
+  move through projects, `Esc` close.
+
+### Security
+- Requests must use a 127.0.0.1 or localhost Host header, which blocks DNS rebinding. Changes need
+  a per-run token that only the served page has. History and open only accept checkout paths this
+  machine reported.
+
 ## [0.7.0] - 2026-12-08
 
 Sync over Tailscale ([ADR 0008](docs/adr/0008-peer-sync-over-ssh.md)).

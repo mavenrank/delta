@@ -151,6 +151,19 @@ class Project:
         }
 
 
+def entry_for(catalogue: Catalogue, project: Project) -> Entry:
+    """The catalogue entry for a project, created (claiming its remotes/folders) if missing."""
+    if project.entry:
+        return project.entry
+    entry = catalogue.get(project.id) or Entry(
+        id=project.id, name=project.name if project.name != project.id else "",
+        remotes=[k for k in project.keys if not k.startswith("name:")],
+        folders=[k[5:] for k in project.keys if k.startswith("name:")])
+    if entry not in catalogue.entries:
+        catalogue.entries.append(entry)
+    return entry
+
+
 def ago(epoch: float) -> str:
     if not epoch:
         return "-"

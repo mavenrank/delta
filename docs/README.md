@@ -33,6 +33,7 @@
 ADRs 0001–0006 describe 0.3–0.5.1 and are superseded by
 [ADR 0007: Lean, project-first core](adr/0007-lean-project-first-core.md) wherever they conflict.
 [ADR 0008: Peer sync over SSH](adr/0008-peer-sync-over-ssh.md) replaces 0007's Git-based sync.
+[ADR 0009: A live local app](adr/0009-live-local-app.md) adds the GUI.
 
 [ISSUES.md](../ISSUES.md) records observed defects. [REMEDIATION.md](../REMEDIATION.md) checks only
 implemented, verified fixes. [Changelog.txt](../Changelog.txt) and [VERSION.txt](../VERSION.txt) record releases.

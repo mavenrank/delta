@@ -140,10 +140,38 @@ def outgoing(cfg: Config, stage: Path) -> tuple[list[Path], bool]:
     return files, behind
 
 
-def sync(cfg: Config) -> list[tuple[str, str]]:
-    """Exchange with every peer. Returns (peer, outcome) pairs; unreachable peers are reported, not fatal."""
+def refresh(spec: str) -> str | None:
+    """Ask an SSH peer to rescan itself first (best effort). Returns an error, or None."""
+    if is_local(spec):
+        return None
+    host, _ = split(spec)
+    try:
+        result = subprocess.run(["ssh", *SSH_OPTS, host, 'PATH="$HOME/.local/bin:$PATH" delta scan -q'],
+                                capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    return (result.stderr.strip().splitlines() or ["rescan failed"])[-1] if result.returncode else None
+
+
+def log(cfg: Config, results: list[tuple[str, str]]) -> None:
+    """Append to ~/.cache/delta/sync.log (scheduled runs have no console). Keeps the last 500 lines."""
+    from datetime import datetime
+
+    path = cfg.cache / "sync.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().isoformat(timespec="seconds")
+    old = path.read_text(encoding="utf-8").splitlines(keepends=True)[-500:] if path.exists() else []
+    path.write_text("".join(old + [f"{stamp} {peer} {outcome}\n" for peer, outcome in results]), encoding="utf-8")
+
+
+def sync(cfg: Config, rescan_peers: bool = False) -> list[tuple[str, str]]:
+    """Exchange with every peer. Returns (peer, outcome) pairs; unreachable peers are reported, not fatal.
+
+    With rescan_peers, each SSH peer first rescans itself so its own snapshot is current."""
     results = []
     for spec in cfg.peers:
+        if rescan_peers and (problem := refresh(spec)):
+            results.append((spec, f"note: could not rescan the peer ({problem})"))
         stage = cfg.cache / "peers" / slug(spec)
         shutil.rmtree(stage, ignore_errors=True)
         stage.mkdir(parents=True)

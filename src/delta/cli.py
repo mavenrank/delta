@@ -12,21 +12,19 @@ from rich.table import Table
 from delta import __version__
 from delta import config as config_mod
 from delta.gitstate import unpushed
-from delta.machines import load_projects, shared_path
-from delta.machines import save as save_snapshot
+from delta.machines import load_projects, scan_and_save, shared_path
 from delta.projects import (
     HIDDEN,
     STATUSES,
-    Catalogue,
     Entry,
     Project,
     ago,
+    entry_for,
     find,
     iso_epoch,
     similar,
     slug,
 )
-from delta.scan import scan as run_scan
 
 app = typer.Typer(no_args_is_help=False, add_completion=False, help="Delta: every project, on every machine.")
 config_app = typer.Typer(help="Show or change configuration.")
@@ -72,9 +70,7 @@ def main(ctx: typer.Context) -> None:
 def scan(quiet: bool = typer.Option(False, "--quiet", "-q")) -> None:
     """Inspect this machine's checkouts (read-only) and update its snapshot."""
     cfg = _cfg()
-    snap = run_scan(cfg)
-    catalogue, _, _ = load_projects(cfg)
-    save_snapshot(cfg, snap, catalogue)
+    snap = scan_and_save(cfg)
     if quiet:
         return
     cs = snap["checkouts"]
@@ -88,9 +84,11 @@ def scan(quiet: bool = typer.Option(False, "--quiet", "-q")) -> None:
 @app.command()
 def sync(
     skip_scan: bool = typer.Option(False, "--no-scan", help="Sync without rescanning first."),
+    rescan_peers: bool = typer.Option(False, "--rescan-peers", help="Ask SSH peers to rescan themselves first."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Print only failures."),
 ) -> None:
     """Scan, then exchange snapshots and the catalogue with every peer (SSH over Tailscale, or a folder)."""
+    from delta.peers import log as log_results
     from delta.peers import sync as sync_peers
 
     cfg = _cfg()
@@ -101,25 +99,13 @@ def sync(
             out.print("Scanned. No peers configured, so other machines must sync with this one "
                       "(add one with: delta config peer user@host).")
         return
-    results = sync_peers(cfg)
-    _log(cfg, results)
+    results = sync_peers(cfg, rescan_peers=rescan_peers)
+    log_results(cfg, results)
     for peer, outcome in results:
         if not quiet or outcome.startswith("failed"):
             out.print(f"[{'red' if outcome.startswith('failed') else 'green'}]{escape(peer)}[/] {escape(outcome)}")
     if all(o.startswith("failed") for _, o in results):
         raise typer.Exit(1)
-
-
-def _log(cfg: config_mod.Config, results: list[tuple[str, str]]) -> None:
-    """Append to ~/.cache/delta/sync.log (scheduled runs have no console)."""
-    from datetime import datetime
-
-    path = cfg.cache / "sync.log"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().isoformat(timespec="seconds")
-    lines = [f"{stamp} {peer} {outcome}" + "\n" for peer, outcome in results]
-    old = path.read_text(encoding="utf-8").splitlines(keepends=True)[-500:] if path.exists() else []
-    path.write_text("".join(old + lines), encoding="utf-8")
 
 
 @app.command()
@@ -239,17 +225,6 @@ def show(project: str) -> None:
     out.print(detail(p))
 
 
-def _entry(catalogue: Catalogue, project: Project) -> Entry:
-    """The catalogue entry for a project, created (claiming its remotes/folders) if missing."""
-    if project.entry:
-        return project.entry
-    entry = Entry(id=project.id, name=project.name if project.name != project.id else "",
-                  remotes=[k for k in project.keys if not k.startswith("name:")],
-                  folders=[k[5:] for k in project.keys if k.startswith("name:")])
-    catalogue.entries.append(entry)
-    return entry
-
-
 def _check_status(status: str | None) -> None:
     if status and status not in STATUSES:
         _fail(f"Status must be one of: {', '.join(STATUSES)}")
@@ -296,7 +271,7 @@ def set_fields(
     """Change a project's status, description, tags, privacy, successor or notes."""
     _check_status(status)
     _, catalogue, _, p = _project(project)
-    entry = _entry(catalogue, p)
+    entry = entry_for(catalogue, p)
     for field_name, value in (("status", status), ("name", name), ("description", description),
                               ("private", private), ("successor", successor)):
         if value is not None:
@@ -315,7 +290,7 @@ def set_fields(
 def link(project: str, ref: str, remove: bool = typer.Option(False, "--remove")) -> None:
     """Attach a URL, thread link or note reference to a project."""
     _, catalogue, _, p = _project(project)
-    entry = _entry(catalogue, p)
+    entry = entry_for(catalogue, p)
     if remove:
         entry.links = [x for x in entry.links if x != ref]
     elif ref not in entry.links:
@@ -432,6 +407,37 @@ def report(
     if open_:
         import webbrowser
         webbrowser.open(path.resolve().as_uri())
+
+
+@app.command("app")
+def app_window(
+    port: int = typer.Option(8765, "--port", help="Local port (127.0.0.1 only)."),
+    every: int = typer.Option(10, "--every", help="Minutes between automatic syncs while the app runs (0 = off)."),
+    foreground: bool = typer.Option(False, "--foreground", help="Run the server in this terminal (Ctrl+C stops it)."),
+    no_window: bool = typer.Option(False, "--no-window", help="Don't open a window."),
+    serve_only: bool = typer.Option(False, "--serve", hidden=True),
+) -> None:
+    """Open the live app: every machine's projects, syncing in the background."""
+    from delta import server
+
+    url = f"http://127.0.0.1:{port}/"
+    if serve_only:
+        server.serve(port, every)
+        return
+    if foreground:
+        if not no_window:
+            import threading
+            threading.Timer(0.8, server.open_window, args=(url,)).start()
+        server.serve(port, every, idle_exit=0)
+        return
+    if not server.running(port):
+        try:
+            server.start_background(port, every, _cfg().cache / "app.log")
+        except (RuntimeError, OSError) as exc:
+            _fail(str(exc))
+    if not no_window:
+        server.open_window(url)
+    out.print(f"Delta is running at {url} (it stops by itself a couple of minutes after the window closes).")
 
 
 @app.command()

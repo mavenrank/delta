@@ -60,6 +60,15 @@ def _private_free_threads(projects: list[Project], threads: list[dict]) -> list[
     return [t for t in threads if t.get("id") not in private]
 
 
+def scan_and_save(cfg: Config) -> dict:
+    """Inspect this machine's checkouts and store the snapshot (local cache + shared copy)."""
+    from delta.scan import scan
+
+    snap = scan(cfg)
+    save(cfg, snap, Catalogue.load(cfg.data))
+    return snap
+
+
 def load_projects(cfg: Config) -> tuple[Catalogue, list[Project], dict[str, dict]]:
     catalogue = Catalogue.load(cfg.data)
     snaps = load_all(cfg)
