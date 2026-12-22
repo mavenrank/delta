@@ -172,7 +172,7 @@ class InspectEdgeCaseTests(unittest.TestCase):
             self.assertEqual(detached["subject"], "only on a detached head")
 
 
-class DiscoverTests(unittest.TestCase):
+class WideFolderTests(unittest.TestCase):
     def test_nested_repos_found_but_wide_data_folders_skipped(self):
         import tempfile
 
