@@ -75,6 +75,16 @@ class DiscoverTests(TempHome):
         self.assertEqual(found, {"app": True, "inner": True, "notes": False, "GitHub": True, "child": True})
 
 
+class ReposOnlyTests(TempHome):
+    def test_plain_folders_under_a_repos_only_folder_are_not_projects(self):
+        docs = self.root / "Documents"
+        make_repo(docs / "app")
+        (docs / "Wallpapers").mkdir()
+        found = discover([str(docs)], repos_only=[str(docs)])
+        self.assertEqual([(p.name, g) for p, g in found], [("app", True)])
+        self.assertEqual(sorted(p.name for p, _ in discover([str(docs)])), ["Wallpapers", "app"])
+
+
 class BuildTests(unittest.TestCase):
     def snap(self, *checkouts, threads=()):
         return {"checkouts": list(checkouts), "threads": list(threads)}

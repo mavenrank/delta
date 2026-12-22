@@ -101,6 +101,7 @@ delta pull --all               # fast-forward only; skips dirty, ahead, detached
 ```yaml
 scan_folders: [~/Repos, ~/GitHub, ~/Codeberg, ~/non-git-code]
 private_folders: [~/non-git-code]
+repos_only: []           # scan folders where only Git repos count (a mixed ~/Documents)
 data_dir: ~/delta-data
 machine: fjora            # defaults to the hostname
 editor: code

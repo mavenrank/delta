@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Threads attach to these folders. On Fjora that is 45 threads that had no project before.
   - Scratch chats (`~/.t3/scratch`) are skipped, and so is a T3 project opened on the home folder or on a folder that only holds other checkouts.
 
+- `repos_only` config: in these scan folders only Git repos count, so a mixed folder like `~/Documents` doesn't turn photo or scan folders into projects.
+
 ### Changed
 - **One project across machines.** A copy without a remote (a T3 workspace or a local clone) joins the project whose remote has the same repo name, when exactly one does. Forks that share a name stay apart.
 - The new machine `friday-mbp` syncs through the hub like the others.

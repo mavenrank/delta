@@ -46,8 +46,9 @@ def _repos_under(path: str, depth: int) -> list[str]:
     return found
 
 
-def discover(folders: list[str], max_depth: int = 6) -> list[tuple[Path, bool]]:
-    """Return (path, is_git). A top-level folder with no repo inside counts as a non-Git project.
+def discover(folders: list[str], max_depth: int = 6, repos_only: list[str] = ()) -> list[tuple[Path, bool]]:
+    """Return (path, is_git). A top-level folder with no repo inside counts as a non-Git project,
+    except under a repos_only folder (a mixed ~/Documents), where only repos count.
 
     Repos nested inside repos (clones under tmp/, vendored projects) are found too."""
     found: dict[str, tuple[Path, bool]] = {}
@@ -55,22 +56,24 @@ def discover(folders: list[str], max_depth: int = 6) -> list[tuple[Path, bool]]:
     def add(path: str, is_git: bool) -> None:
         found.setdefault(os.path.normcase(os.path.realpath(path)), (Path(path), is_git))
 
+    only = {os.path.normcase(os.path.abspath(expand(f))) for f in repos_only}
     roots = []
     for folder in folders:
         root = expand(folder)
         if root.is_dir():
             root_is_repo, children = _list(str(root))
-            roots.append((str(root), root_is_repo, children))
-    jobs = [child for _, _, children in roots for child in children]
+            plain_ok = not root_is_repo and os.path.normcase(os.path.abspath(root)) not in only
+            roots.append((str(root), root_is_repo, plain_ok, children))
+    jobs = [child for *_, children in roots for child in children]
     with ThreadPoolExecutor(max_workers=8) as pool:
         walked = dict(zip(jobs, pool.map(lambda c: _repos_under(c, max_depth), jobs), strict=True))
-    for root, root_is_repo, children in roots:
+    for root, root_is_repo, plain_ok, children in roots:
         if root_is_repo:
             add(root, True)
         for child in children:
             for repo in walked[child]:
                 add(repo, True)
-            if not walked[child] and not root_is_repo:
+            if not walked[child] and plain_ok:
                 add(child, False)
     return list(found.values())
 
@@ -104,7 +107,7 @@ def with_workspaces(found: list[tuple[Path, bool]], spaces: list[tuple[str, str]
 
 
 def scan(cfg: Config) -> dict:
-    found, titles = with_workspaces(discover(cfg.scan_folders), workspaces(cfg))
+    found, titles = with_workspaces(discover(cfg.scan_folders, repos_only=cfg.repos_only), workspaces(cfg))
     with ThreadPoolExecutor(max_workers=8) as pool:
         checkouts = list(pool.map(lambda f: inspect(f[0]) if f[1] else _folder_info(f[0]), found))
     for checkout in checkouts:

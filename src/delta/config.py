@@ -31,6 +31,7 @@ class Config:
     data_dir: str = "~/.local/share/delta"
     machine: str = ""
     private_folders: list[str] = field(default_factory=list)
+    repos_only: list[str] = field(default_factory=list)  # scan folders where plain subfolders are not projects
     peers: list[str] = field(default_factory=list)
     editor: str = "code"
     stale_days: int = 90
