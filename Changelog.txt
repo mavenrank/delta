@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-22
+
+### Changed
+- **Bigger app.** Text, spacing and controls are 25% larger; the body text is now 17px.
+- **No pill shapes.**
+  - Flags and machine names are coloured text with a small square marker.
+  - Radii are tighter: 6px on controls, 8px on cards.
+- **Heavier buttons.** They are solid fills with a top highlight, a darker bottom edge, semibold labels and a pressed state. All of it is cheap static CSS: no blur and no animated shadows.
+- The sidebar is tighter and no longer squashes the Sync button in short windows. It also narrows below 1200px.
+
 ## [0.9.0] - 2026-12-22
 
 ### Changed
