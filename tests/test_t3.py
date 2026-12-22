@@ -53,3 +53,30 @@ class ThreadTests(TempHome):
         make_repo(self.root / "Repos" / "x")
         self.write_config(scan_folders=[str(self.root / "Repos")], t3_state=str(bogus))
         self.assertEqual(CliRunner().invoke(app, ["scan"]).exit_code, 0)
+
+
+class WorkspaceTests(TempHome):
+    def test_t3_projects_outside_scan_folders_become_checkouts(self):
+        from pathlib import Path
+
+        repos = self.root / "Repos"
+        make_repo(repos / "app")
+        ws = make_repo(self.root / "t3" / "projects" / "garden")
+        chats = self.root / "t3" / "projects" / "journal"
+        chats.mkdir(parents=True)
+        state = self.root / "statev2.sqlite"
+        make_state(state, repos, [("t1", "Plan garden", {"worktreePath": str(ws)})])
+        con = sqlite3.connect(state)
+        rows = [("p2", "Garden", str(ws)), ("p3", "Journal", str(chats)), ("p4", "Gone", str(self.root / "missing")),
+                ("p5", "Scratch", str(Path.home() / ".t3" / "scratch" / "x")), ("p6", "Home", str(Path.home()))]
+        con.executemany("INSERT INTO projection_projects VALUES (?, ?, ?, NULL)", rows)
+        con.commit()
+        con.close()
+        self.write_config(scan_folders=[str(repos)], t3_state=str(state))
+        runner = CliRunner()
+        self.assertEqual(runner.invoke(app, ["scan"]).exit_code, 0)
+        by_id = {p["id"]: p for p in json.loads(runner.invoke(app, ["ls", "--all", "--json"]).output)}
+        self.assertEqual(sorted(by_id), ["app", "garden", "journal"])
+        self.assertEqual(by_id["garden"]["checkouts"][0]["t3_project"], "Garden")
+        self.assertFalse(by_id["journal"]["checkouts"][0]["git"])
+        self.assertEqual([t["id"] for t in by_id["garden"]["threads"]], ["t1"])

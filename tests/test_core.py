@@ -106,6 +106,26 @@ class BuildTests(unittest.TestCase):
         ids = sorted(p.id for p in build(Catalogue(None), {"m": self.snap(x, y)}))
         self.assertEqual(len(set(ids)), 2)
 
+    def test_copy_without_remote_joins_the_one_project_of_that_repo_name(self):
+        hub = {"path": "/r/delta", "name": "delta", "git": True, "remotes": {"o": "git@github.com:me/delta.git"}}
+        t3 = {"path": "/h/.t3/projects/delta", "name": "delta", "git": True}
+        bare = {"path": "/r/photos.git", "name": "photos.git", "git": True}
+        photos = {"path": "/w/photos", "name": "photos", "git": True, "remotes": {"o": "https://github.com/me/photos"}}
+        notes = {"path": "/h/.t3/projects/notes", "name": "notes", "git": False}
+        notes_mac = {"path": "/Users/me/.t3/projects/notes", "name": "notes", "git": False}
+        projects = build(Catalogue(None), {"win": self.snap(hub, t3, bare, notes), "mac": self.snap(photos, notes_mac)})
+        by_id = {p.id: p for p in projects}
+        self.assertEqual(sorted(by_id), ["delta", "notes", "photos"])
+        self.assertEqual(len(by_id["delta"].checkouts), 2)
+        self.assertEqual(by_id["photos"].machines, ["mac", "win"])
+        self.assertEqual(by_id["notes"].machines, ["mac", "win"])
+
+    def test_copy_without_remote_stays_apart_when_forks_share_the_name(self):
+        x = {"path": "/1/dsa", "name": "dsa", "git": True, "remotes": {"o": "git@github.com:me/dsa.git"}}
+        y = {"path": "/2/dsa", "name": "dsa", "git": True, "remotes": {"o": "git@github.com:other/dsa.git"}}
+        z = {"path": "/3/dsa", "name": "dsa", "git": True}
+        self.assertEqual(len(build(Catalogue(None), {"m": self.snap(x, y, z)})), 3)
+
     def test_find_and_similar(self):
         projects = build(Catalogue(None, [Entry(id="tunevault"), Entry(id="grove")]), {})
         self.assertEqual(find(projects, "tune").id, "tunevault")

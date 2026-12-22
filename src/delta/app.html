@@ -355,6 +355,7 @@ function tabCopies(p,el){
   const st=c.git?[c.changed&&`${c.changed} changed`,c.untracked&&`${c.untracked} untracked`,c.stashes&&`${c.stashes} stashed`,(c.ahead||c.behind)&&`↑${c.ahead||0} ↓${c.behind||0} ${c.upstream}`].filter(Boolean):[];
   return`<div class="card"><div class="h"><span class="mchip ${here?"here":""}">${ic("laptop","xs")}${esc(c.machine)}</span>
    ${c.git?`<span class="br">${ic("branch","xs")}<span>${esc(c.branch||"detached")}</span></span>`:`<span class="muted">Plain folder</span>`}
+   ${c.t3_project?`<span class="thr" title="T3 Code project">${ic("chat","xs")}${esc(c.t3_project)}</span>`:""}
    <span class="right">${here?"Live on this machine":"As of "+ago(iso(snap&&snap.taken_at))}</span></div>
    <div class="path">${esc(c.path)}</div>
    ${c.error?`<span class="flag f-error">${esc(c.error.split("\n")[0])}</span>`:""}

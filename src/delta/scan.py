@@ -10,7 +10,7 @@ from pathlib import Path
 from delta import __version__
 from delta.config import Config, expand
 from delta.gitstate import inspect
-from delta.t3 import threads
+from delta.t3 import threads, workspaces
 
 SKIP = frozenset({
     "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", "target", "vendor",
@@ -83,10 +83,33 @@ def _folder_info(path: Path) -> dict:
     return {"path": str(path), "name": path.name, "git": False, "last_commit": int(newest)}
 
 
+def with_workspaces(found: list[tuple[Path, bool]], spaces: list[tuple[str, str]]) -> tuple[list, dict]:
+    """Add T3 project folders the scan missed. Returns (found, {normalised path: T3 title}).
+
+    A plain folder that holds other checkouts (a T3 project opened on ~/Repos) is a container,
+    not a project: it is skipped."""
+    seen = {os.path.normcase(os.path.realpath(p)) for p, _ in found}
+    titles = {}
+    for root, title in spaces:
+        path = Path(root)
+        key = os.path.normcase(os.path.realpath(path))
+        titles[key] = title
+        is_git = (path / ".git").exists()
+        if not is_git and any(s.startswith(key.rstrip(os.sep) + os.sep) for s in seen):
+            continue
+        if key not in seen and path.is_dir():
+            seen.add(key)
+            found.append((path, is_git))
+    return found, titles
+
+
 def scan(cfg: Config) -> dict:
-    found = discover(cfg.scan_folders)
+    found, titles = with_workspaces(discover(cfg.scan_folders), workspaces(cfg))
     with ThreadPoolExecutor(max_workers=8) as pool:
         checkouts = list(pool.map(lambda f: inspect(f[0]) if f[1] else _folder_info(f[0]), found))
+    for checkout in checkouts:
+        if title := titles.get(os.path.normcase(os.path.realpath(checkout["path"]))):
+            checkout["t3_project"] = title
     for checkout in checkouts:
         if cfg.is_private_path(checkout["path"]):
             checkout["private"] = True

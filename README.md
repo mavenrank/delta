@@ -71,10 +71,15 @@ always-on machine can act as the hub for the rest. A machine with no peers just 
 be synced with. A peer can also be a local folder (Syncthing, a mounted drive). Catalogue entries
 merge by their `updated` time. Logs go to `~/.cache/delta/sync.log`.
 
-Current setup: `friday-mba` is the hub. `fjora` and `notebook14` list it as their peer.
+Current setup: `friday-mba` is the hub. `fjora`, `notebook14` and `friday-mbp` list it as their peer.
 
 Checkouts sharing a remote (including GitHub + Codeberg mirrors) become one project automatically.
-Repos without remotes group by folder name; `delta set` pins anything that groups wrong.
+A copy without a remote joins the project whose remote has the same repo name, if exactly one does.
+Otherwise it groups with same-named folders on other machines. `delta set` pins anything that groups wrong.
+
+Every T3 Code project folder is scanned too, even outside `scan_folders` (`~/.t3/projects/...`).
+That way a T3 project you opened on two laptops shows as one project, with the threads from both.
+Scratch chats (`~/.t3/scratch`) and a T3 project opened on your home folder are not projects.
 
 ## Private
 

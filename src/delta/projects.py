@@ -207,6 +207,7 @@ def build(catalogue: Catalogue, machines: dict[str, dict]) -> list[Project]:
             keys = checkout_keys(checkout)
             uf.union(keys)
             rows.append((machine, checkout, keys))
+    _join_by_repo_name(uf, rows)
     for entry in catalogue.entries:
         claims = [r.lower() for r in entry.remotes] + ["name:" + f.lower() for f in entry.folders]
         uf.union(["entry:" + entry.id, *claims])
@@ -236,6 +237,25 @@ def build(catalogue: Catalogue, machines: dict[str, dict]) -> list[Project]:
             if target:
                 target.threads.append({"machine": machine, **thread})
     return sorted(groups.values(), key=lambda p: -p.last_activity)
+
+
+def _base(key: str) -> str:
+    return slug(key.removeprefix("name:").split("/")[-1].removesuffix(".git"))
+
+
+def _join_by_repo_name(uf: _Union, rows: list[tuple[str, dict, list[str]]]) -> None:
+    """A copy with no remote (a T3 workspace, a local clone) joins the one project whose remote
+    has the same repo name. Two remotes of that name (forks) is ambiguous: leave it alone."""
+    remote_groups: dict[str, set[str]] = {}
+    for _, _, keys in rows:
+        for key in keys:
+            if not key.startswith("name:"):
+                remote_groups.setdefault(_base(key), set()).add(uf.find(key))
+    for _, _, keys in rows:
+        if keys[0].startswith("name:"):
+            groups = {uf.find(k) for k in remote_groups.get(_base(keys[0]), ())}
+            if len(groups) == 1:
+                uf.union([groups.pop(), keys[0]])
 
 
 def _free_id(project: Project, taken: set[str]) -> str:
