@@ -114,6 +114,10 @@ turn, labels each chat with its Delta project. The two apps only read each other
 their threads stay in the local cache (`~/.cache/delta`). They are left out of shared snapshots and
 skipped by `fetch`/`pull`. This does not control other applications.
 
+Excluded folders (`exclude_folders`, `exclude_remote_aliases`) go further: Delta never runs git
+in them, never lists them, and never contacts their remotes. Remote checks also skip private copies
+and never use an SSH alias (deploy keys) for `git ls-remote`.
+
 ## Fetch and pull
 
 ```sh
@@ -128,6 +132,9 @@ delta pull --all               # fast-forward only; skips dirty, ahead, detached
 ```yaml
 scan_folders: [~/Repos, ~/GitHub, ~/Codeberg, ~/non-git-code]
 private_folders: [~/non-git-code]
+exclude_folders: [~/Documents/fleet*, "*/fleet-mailbox*"]   # never scanned, shared or contacted (the default)
+exclude_remote_aliases: [github-fleet*]   # ...nor any repo whose remote uses these SSH aliases
+scan_workers: 8           # git processes a scan runs at once (2 keeps a slow laptop light)
 repos_only: []           # scan folders where only Git repos count (a mixed ~/Documents)
 data_dir: ~/delta-data
 machine: fjora            # defaults to the hostname

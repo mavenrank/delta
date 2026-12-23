@@ -22,7 +22,7 @@ from pathlib import Path
 import yaml
 
 from delta.config import Config
-from delta.gitstate import remote_key
+from delta.gitstate import remote_key, ssh_alias
 
 API = {"github.com": "https://api.github.com/repos/{path}",
        "codeberg.org": "https://codeberg.org/api/v1/repos/{path}",
@@ -221,6 +221,9 @@ def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine:
             if code not in (401, 403, 404):
                 info["error"] = data.get("error") or f"HTTP {code}"
                 break
+    if url and (alias := ssh_alias(url)):  # deploy-key aliases are never used by Delta
+        return {**info, "visibility": "unknown" if info.get("error") else "no access",
+                "error": info.get("error") or f"not checked with git: the remote uses the SSH alias {alias}"}
     if url:  # the API can't see it: can your git credentials?
         ok, detail = _ls_remote(url)
         if ok:
@@ -234,6 +237,10 @@ def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine:
 def check(cfg: Config, snaps: dict[str, dict], keys: list[str] | None = None) -> dict[str, dict]:
     """Ask the forges (and git) about every remote any machine has, or just `keys`."""
     urls: dict[str, str] = {}
+    # Remotes of private or excluded copies (on any machine) are never contacted: no API call, no ls-remote.
+    blocked = {k for s in snaps.values() for c in s.get("checkouts", [])
+               if c.get("private") or cfg.is_excluded_checkout(c)
+               for u in (c.get("remotes") or {}).values() if (k := remote_key(u))}
     for checkout in (snaps.get(cfg.machine_name) or {}).get("checkouts", []):
         for url in (checkout.get("remotes") or {}).values():
             if key := remote_key(url):
@@ -243,7 +250,7 @@ def check(cfg: Config, snaps: dict[str, dict], keys: list[str] | None = None) ->
     # machine's own remotes. Signed in, check every machine's, so laptops that are off get answers.
     pool_keys = ({k for s in snaps.values() for c in s.get("checkouts", [])
                   for u in (c.get("remotes") or {}).values() if (k := remote_key(u))} if tokens else set(urls))
-    wanted = sorted(k for k in pool_keys if keys is None or k in keys)
+    wanted = sorted(k for k in pool_keys - blocked if keys is None or k in keys)
     limits = _Limits()
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = pool.map(lambda k: check_one(k, tokens, urls.get(k), cfg.machine_name, limits), wanted)

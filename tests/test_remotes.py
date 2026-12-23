@@ -87,8 +87,15 @@ class CheckTests(unittest.TestCase):
                 mock.patch.object(remotes, "_ls_remote", lambda url: (url.endswith("secret.git"), "ERROR: Repository not found.")):
             pub = remotes.check_one("github.com/me/public-app", [("me", "t")], None, "m")
             self.assertEqual((pub["visibility"], pub["parent"], pub["seen_by"]), ("public", "github.com/up/app", "me"))
-            secret = remotes.check_one("github.com/team/secret", [], "git@github-team:team/secret.git", "m")
+            secret = remotes.check_one("github.com/team/secret", [], "git@github.com:team/secret.git", "m")
             self.assertEqual((secret["visibility"], secret["via"]), ("private", "git"))
+        with mock.patch.object(remotes, "_get", lambda url, token: (404, {})), \
+                mock.patch.object(remotes, "_ls_remote", lambda url: self.fail("ls-remote through an SSH alias")):
+            aliased = remotes.check_one("github.com/team/secret", [], "git@github-team:team/secret.git", "m")
+            self.assertEqual(aliased["visibility"], "no access")
+            self.assertIn("github-team", aliased["error"])
+        with mock.patch.object(remotes, "_get", fake_get), \
+                mock.patch.object(remotes, "_ls_remote", lambda url: (url.endswith("secret.git"), "ERROR: Repository not found.")):
             gone = remotes.check_one("github.com/me/gone", [], "git@github.com:me/gone.git", "m")
             self.assertEqual((gone["visibility"], gone["error"]), ("unreachable", "ERROR: Repository not found."))
             self.assertEqual(remotes.check_one("github.com/x/y", [], None, "m")["visibility"], "no access")
@@ -114,7 +121,7 @@ class CheckTests(unittest.TestCase):
 
 
 class CliTests(TempHome):
-    def test_check_is_kept_across_scans_and_private_info_stays_local(self):
+    def test_check_is_kept_across_scans_and_private_remotes_never_checked(self):
         repos = self.root / "Repos"
         app_repo = make_repo(repos / "app")
         git(app_repo, "remote", "add", "origin", "git@github.com:me/app.git")
@@ -135,7 +142,7 @@ class CliTests(TempHome):
         self.assertTrue(rows["app"]["mine"])
         self.assertEqual(runner.invoke(app, ["scan"]).exit_code, 0)  # a rescan keeps the answers
         rows = {r["project"]: r for r in json.loads(runner.invoke(app, ["remotes", "--json"]).output)}
-        self.assertEqual(rows["diary"]["visibility"], "private")
+        self.assertEqual(rows["diary"]["visibility"], "")  # private copies are never checked
         shared = json.loads((self.root / "data" / "machines" / "alpha.json").read_text(encoding="utf-8"))
         self.assertEqual(list(shared["remote_info"]), ["github.com/me/app"])
         self.assertEqual(shared["accounts"], ["github.com/me"])

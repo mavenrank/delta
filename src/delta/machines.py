@@ -70,7 +70,12 @@ def scan_and_save(cfg: Config) -> dict:
     from delta.scan import scan
 
     snap = scan(cfg)
-    snap["remote_info"] = (_read(local_path(cfg)) or {}).get("remote_info") or {}
+    # Keep earlier remote answers only for remotes some copy still uses (dropped: excluded folders' remotes).
+    others = [s for m, s in load_all(cfg).items() if m != cfg.machine_name]
+    used = {k for s in [*others, snap] for c in s.get("checkouts", []) if not cfg.is_excluded_checkout(c)
+            for u in (c.get("remotes") or {}).values() if (k := remote_key(u))}
+    previous = (_read(local_path(cfg)) or {}).get("remote_info") or {}
+    snap["remote_info"] = {k: v for k, v in previous.items() if k in used}
     save(cfg, snap, Catalogue.load(cfg.data))
     return snap
 
@@ -91,5 +96,7 @@ def check_remotes(cfg: Config, keys: list[str] | None = None) -> dict[str, dict]
 def load_projects(cfg: Config) -> tuple[Catalogue, list[Project], dict[str, dict]]:
     catalogue = Catalogue.load(cfg.data)
     snaps = load_all(cfg)
+    for snap in snaps.values():  # older snapshots (or other laptops) may still list excluded folders
+        snap["checkouts"] = [c for c in snap.get("checkouts", []) if not cfg.is_excluded_checkout(c)]
     return catalogue, build(catalogue, snaps, cfg.accounts), snaps
 

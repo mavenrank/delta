@@ -9,7 +9,7 @@ from pathlib import Path
 
 from delta import __version__
 from delta.config import Config, expand
-from delta.gitstate import inspect
+from delta.gitstate import config_urls, inspect
 from delta.remotes import local_accounts
 from delta.t3 import threads, workspaces
 
@@ -38,16 +38,19 @@ def _list(path: str) -> tuple[bool, list[str]]:
 WIDE = 150  # a folder with more subfolders than this is data (per-item dirs), not code
 
 
-def _repos_under(path: str, depth: int) -> list[str]:
+def _repos_under(path: str, depth: int, skip=lambda p: False) -> list[str]:
+    if skip(path):
+        return []  # excluded: not even listed
     has_git, children = _list(path)
     found = [path] if has_git else []
     if depth > 0 and len(children) <= WIDE:
         for child in children:
-            found += _repos_under(child, depth - 1)
+            found += _repos_under(child, depth - 1, skip)
     return found
 
 
-def discover(folders: list[str], max_depth: int = 6, repos_only: list[str] = ()) -> list[tuple[Path, bool]]:
+def discover(folders: list[str], max_depth: int = 6, repos_only: list[str] = (),
+             skip=lambda p: False, workers: int = 8) -> list[tuple[Path, bool]]:
     """Return (path, is_git). A top-level folder with no repo inside counts as a non-Git project,
     except under a repos_only folder (a mixed ~/Documents), where only repos count.
 
@@ -61,20 +64,20 @@ def discover(folders: list[str], max_depth: int = 6, repos_only: list[str] = ())
     roots = []
     for folder in folders:
         root = expand(folder)
-        if root.is_dir():
+        if root.is_dir() and not skip(str(root)):
             root_is_repo, children = _list(str(root))
             plain_ok = not root_is_repo and os.path.normcase(os.path.abspath(root)) not in only
             roots.append((str(root), root_is_repo, plain_ok, children))
     jobs = [child for *_, children in roots for child in children]
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        walked = dict(zip(jobs, pool.map(lambda c: _repos_under(c, max_depth), jobs), strict=True))
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        walked = dict(zip(jobs, pool.map(lambda c: _repos_under(c, max_depth, skip), jobs), strict=True))
     for root, root_is_repo, plain_ok, children in roots:
         if root_is_repo:
             add(root, True)
         for child in children:
             for repo in walked[child]:
                 add(repo, True)
-            if not walked[child] and plain_ok:
+            if not walked[child] and plain_ok and not skip(child):
                 add(child, False)
     return list(found.values())
 
@@ -108,9 +111,13 @@ def with_workspaces(found: list[tuple[Path, bool]], spaces: list[tuple[str, str]
 
 
 def scan(cfg: Config) -> dict:
-    found, titles = with_workspaces(discover(cfg.scan_folders, repos_only=cfg.repos_only), workspaces(cfg))
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    spaces = [(root, title) for root, title in workspaces(cfg) if not cfg.is_excluded(root)]
+    found, titles = with_workspaces(discover(cfg.scan_folders, repos_only=cfg.repos_only, skip=cfg.is_excluded,
+                                             workers=cfg.scan_workers), spaces)
+    found = [(p, g) for p, g in found if not cfg.is_excluded(p) and not (g and cfg.excluded_alias(config_urls(p)))]
+    with ThreadPoolExecutor(max_workers=max(1, cfg.scan_workers)) as pool:
         checkouts = list(pool.map(lambda f: inspect(f[0]) if f[1] else _folder_info(f[0]), found))
+    checkouts = [c for c in checkouts if not cfg.is_excluded_checkout(c)]  # e.g. an alias set through an include
     for checkout in checkouts:
         if title := titles.get(os.path.normcase(os.path.realpath(checkout["path"]))):
             checkout["t3_project"] = title
@@ -120,5 +127,6 @@ def scan(cfg: Config) -> dict:
     return {
         "machine": cfg.machine_name, "os": platform.system(), "delta": __version__,
         "taken_at": datetime.now(UTC).isoformat(timespec="seconds"), "checkouts": checkouts,
-        "threads": threads(cfg), "accounts": local_accounts(cfg),
+        "threads": [t for t in threads(cfg) if not cfg.is_excluded(t.get("path") or "")],
+        "accounts": local_accounts(cfg),
     }

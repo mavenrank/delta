@@ -402,11 +402,12 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
                 self._json({"error": str(exc)}, 404)
 
         def do_POST(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))  # read first: a refusal must not reset the connection
             if not self._allowed(write=True):
                 return
             hub.last_seen = time.time()
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                body = json.loads(raw or b"{}")
                 if self.path == "/api/jobs":
                     if body.get("kind") not in JOB_KINDS:
                         raise ValueError(f"kind must be one of {', '.join(JOB_KINDS)}")

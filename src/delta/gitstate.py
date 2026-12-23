@@ -66,6 +66,29 @@ def _config_file(path: Path) -> Path | None:
     return gitdir / "config"
 
 
+def ssh_alias(url: str) -> str | None:
+    """The SSH host alias a remote goes through (github-fleet in git@github-fleet:o/r), else None.
+
+    A host with no dot (and not localhost) can only resolve through ~/.ssh/config, often to a deploy key."""
+    url = url.strip()
+    if re.match(r"^[A-Za-z]:[\\/]", url):
+        return None
+    match = (re.match(r"^ssh://(?:[^@/]+@)?([^/:]+)", url, re.IGNORECASE)
+             or (None if "://" in url else re.match(r"^(?:[^@/]+@)?([^/:]+):", url)))
+    host = match.group(1).lower() if match else ""
+    return host if host and "." not in host and host != "localhost" else None
+
+
+def config_urls(path: Path) -> list[str]:
+    """Remote URLs read from the repo's config file only: no git process, nothing in the work tree."""
+    config = _config_file(path)
+    try:
+        text = config.read_text(encoding="utf-8", errors="replace") if config else ""
+    except OSError:
+        return []
+    return re.findall(r"^\s*url\s*=\s*(\S+)\s*$", text, re.MULTILINE | re.IGNORECASE)
+
+
 def _remotes(path: Path) -> dict[str, str]:
     """Remote URLs read straight from the config file (no process); falls back to git for includes."""
     config = _config_file(path)

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-23
+
+### Security
+- **The fleet vault repos are never read, shared or contacted.** Before this, T3 workspaces brought `~/Documents/fleet` into scans, its branch names, last commit subject and remotes were shared in snapshots, and the daily remote check ran `git ls-remote` through the `github-fleet` deploy-key alias.
+  - New `exclude_folders` setting (default `~/Documents/fleet*` and `*/fleet-mailbox*`), plus `exclude_remote_aliases` (default `github-fleet*`), so a fleet clone elsewhere is caught too. Excluded folders get no git command at all, even when T3 lists them, and aren't even listed while walking a scan folder. They are dropped from other machines' older snapshots and from stored remote checks.
+  - Remote checks skip every private or excluded copy (no API call, no `ls-remote`), and never run `git ls-remote` through an SSH host alias.
+
+### Added
+- `scan_workers` setting (default 8): how many git processes a scan runs at once.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added
