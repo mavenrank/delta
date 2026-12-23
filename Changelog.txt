@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-23
+
+### Fixed
+- **Remote checks:**
+  - A machine without a `gh` token checks only its own copies' remotes; anonymous GitHub calls are limited to 60 an hour.
+  - Once a forge rate-limits, the check stops calling it.
+  - A rate-limited "unknown" no longer replaces another machine's better answer.
+  - An HTTPS remote that needs a sign-in shows as "no access", not "unreachable".
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

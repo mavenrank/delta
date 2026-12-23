@@ -28,7 +28,11 @@ API = {"github.com": "https://api.github.com/repos/{path}",
        "codeberg.org": "https://codeberg.org/api/v1/repos/{path}",
        "gitlab.com": "https://gitlab.com/api/v4/projects/{quoted}"}
 KNOWN = ("public", "private", "internal", "machine", "reachable")  # definite answers
-# otherwise: "unreachable" (git tried and failed), "no access" (nothing here can see it), "unknown" (error)
+# otherwise, most to least informative: "unreachable" (git was refused: deleted, renamed or no rights),
+# "no access" (needs a sign-in this machine doesn't have), "unknown" (rate limit, network error)
+_RANK = {"unreachable": 3, "no access": 2, "unknown": 1}
+_SIGN_IN = ("could not read username", "authentication failed", "terminal prompts disabled",
+            "permission denied (publickey", "host key verification failed")
 _GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C",
             "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=8"}
 
@@ -95,10 +99,14 @@ def merge_info(snaps: dict[str, dict]) -> dict[str, dict]:
     for snap in snaps.values():
         for key, info in (snap.get("remote_info") or {}).items():
             have = merged.get(key)
-            rank = (info.get("visibility") in KNOWN, info.get("checked_at", ""))
-            if have is None or rank > (have.get("visibility") in KNOWN, have.get("checked_at", "")):
+            if have is None or _rank(info) > _rank(have):
                 merged[key] = info
     return merged
+
+
+def _rank(info: dict) -> tuple:
+    vis = info.get("visibility", "")
+    return (4 if vis in KNOWN else _RANK.get(vis, 0), info.get("checked_at", ""))
 
 
 def describe(checkouts: list[tuple[str, dict]], info: dict[str, dict], accounts: set[str]) -> list[dict]:
@@ -184,12 +192,21 @@ def _ls_remote(url: str) -> tuple[bool, str]:
     return result.returncode == 0, ((useful or lines or [""])[0])[:200]
 
 
-def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine: str) -> dict:
+class _Limits:
+    """Shared across one check's threads: once a forge rate-limits us, stop asking it."""
+
+    def __init__(self) -> None:
+        self.limited: set[str] = set()
+
+
+def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine: str,
+              limits: _Limits | None = None) -> dict:
     piece = parse(key)
     info = {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "checked_from": machine}
     if piece["kind"] == "machine":
         return {**info, "visibility": "machine"}
-    if piece["kind"] == "forge":
+    limits = limits or _Limits()
+    if piece["kind"] == "forge" and piece["host"] not in limits.limited:
         path = key.split("/", 1)[1]
         api = API[piece["host"]].format(path=path, quoted=urllib.parse.quote(path, safe=""))
         attempts = [(user, token) for user, token in tokens] if piece["host"] == "github.com" else []
@@ -197,6 +214,10 @@ def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine:
             code, data = _get(api, token)
             if code == 200:
                 return {**info, **_read_api(piece["host"], data), "seen_by": user}
+            if code == 429 or (code == 403 and not token):
+                limits.limited.add(piece["host"])
+                info["error"] = f"{piece['host']} rate limit (HTTP {code}); sign in with gh to check more"
+                break
             if code not in (401, 403, 404):
                 info["error"] = data.get("error") or f"HTTP {code}"
                 break
@@ -205,7 +226,8 @@ def check_one(key: str, tokens: list[tuple[str, str]], url: str | None, machine:
         if ok:
             return {**info, "visibility": "private" if piece["kind"] == "forge" else "reachable", "via": "git"}
         info["error"] = detail or info.get("error", "")
-        return {**info, "visibility": "unreachable"}
+        signed_out = any(s in detail.lower() for s in _SIGN_IN)
+        return {**info, "visibility": "no access" if signed_out else "unreachable"}
     return {**info, "visibility": "unknown" if info.get("error") else "no access"}
 
 
@@ -216,10 +238,13 @@ def check(cfg: Config, snaps: dict[str, dict], keys: list[str] | None = None) ->
         for url in (checkout.get("remotes") or {}).values():
             if key := remote_key(url):
                 urls.setdefault(key, url)
-    every = sorted({k for s in snaps.values() for c in s.get("checkouts", [])
-                    for u in (c.get("remotes") or {}).values() if (k := remote_key(u))})
-    wanted = [k for k in every if keys is None or k in keys]
     tokens = _gh_tokens()
+    # Without a token, anonymous API calls are scarce (60 an hour on GitHub): check only this
+    # machine's own remotes. Signed in, check every machine's, so laptops that are off get answers.
+    pool_keys = ({k for s in snaps.values() for c in s.get("checkouts", [])
+                  for u in (c.get("remotes") or {}).values() if (k := remote_key(u))} if tokens else set(urls))
+    wanted = sorted(k for k in pool_keys if keys is None or k in keys)
+    limits = _Limits()
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = pool.map(lambda k: check_one(k, tokens, urls.get(k), cfg.machine_name), wanted)
+        results = pool.map(lambda k: check_one(k, tokens, urls.get(k), cfg.machine_name, limits), wanted)
         return dict(zip(wanted, results, strict=True))

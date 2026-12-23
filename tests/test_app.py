@@ -103,7 +103,7 @@ class AppServerTests(TempHome):
         status, body = self.call("/api/account", {"account": "github.com/pal"}, token=self.hub.token)
         self.assertEqual((status, body["accounts"]), (200, ["github.com/pal"]))
         self.assertEqual(self.call("/api/account", {"account": "nope"}, token=self.hub.token)[0], 400)
-        fake = lambda key, tokens, url, machine: {"visibility": "public", "checked_at": "2026-12-23T00:00:00+00:00"}
+        fake = lambda key, tokens, url, machine, limits=None: {"visibility": "public", "checked_at": "2026-12-23T00:00:00+00:00"}
         with mock.patch.object(remotes, "check_one", fake), mock.patch.object(remotes, "_gh_tokens", list):
             self.call("/api/jobs", {"kind": "remotes", "projects": ["alpha-tool"]}, token=self.hub.token)
             job = self.wait_jobs()[0]

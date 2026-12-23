@@ -93,6 +93,24 @@ class CheckTests(unittest.TestCase):
             self.assertEqual((gone["visibility"], gone["error"]), ("unreachable", "ERROR: Repository not found."))
             self.assertEqual(remotes.check_one("github.com/x/y", [], None, "m")["visibility"], "no access")
             self.assertEqual(remotes.check_one("fjora.x.ts.net/c:/r/y", [], None, "m")["visibility"], "machine")
+        with mock.patch.object(remotes, "_get", lambda url, token: (404, {})), \
+                mock.patch.object(remotes, "_ls_remote", lambda url: (False, "fatal: could not read Username for 'https://github.com'")):
+            self.assertEqual(remotes.check_one("github.com/me/x", [], "https://github.com/me/x", "m")["visibility"], "no access")
+        calls = []
+
+        def limited(url, token):
+            calls.append(url)
+            return 429, {}
+        limits = remotes._Limits()
+        with mock.patch.object(remotes, "_get", limited):
+            first = remotes.check_one("github.com/a/one", [], None, "m", limits)
+            remotes.check_one("github.com/a/two", [], None, "m", limits)
+        self.assertEqual((len(calls), first["visibility"]), (1, "unknown"))
+
+    def test_more_informative_answer_wins_over_newer_rate_limit(self):
+        snaps = {"a": {"remote_info": {"k": {"visibility": "unreachable", "checked_at": "2026-01-01"}}},
+                 "b": {"remote_info": {"k": {"visibility": "unknown", "checked_at": "2026-02-01"}}}}
+        self.assertEqual(remotes.merge_info(snaps)["k"]["visibility"], "unreachable")
 
 
 class CliTests(TempHome):
@@ -107,7 +125,7 @@ class CliTests(TempHome):
         runner = CliRunner()
         self.assertEqual(runner.invoke(app, ["scan"]).exit_code, 0)
         answers = {"github.com/me/app": "public", "github.com/me/diary": "private"}
-        fake = lambda key, tokens, url, machine: {"visibility": answers[key], "checked_at": "2026-12-23T00:00:00+00:00",
+        fake = lambda key, tokens, url, machine, limits=None: {"visibility": answers[key], "checked_at": "2026-12-23T00:00:00+00:00",
                                                   "checked_from": machine}
         with mock.patch.object(remotes, "check_one", fake), mock.patch.object(remotes, "_gh_tokens", list):
             result = runner.invoke(app, ["remotes", "--check", "--json"])
