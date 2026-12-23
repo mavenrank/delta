@@ -73,6 +73,9 @@ if ($env:SSH_CLIENT -or $env:SSH_CONNECTION -or $env:SSH_TTY) {
     throw 'Run this from a local console, not over SSH (sshd gets restarted).'
 }
 if ($Hub -notmatch '^[a-z0-9-]{1,32}$') { throw "Hub name '$Hub' must be lowercase letters, digits and dashes." }
+$needed = @($Sshd, $KeyGen, $Delta, $SshdConfig)
+if (-not $Undo) { $needed += @($Uv, $Wheel, "$PythonSource\python.exe", $KeysFile) }
+foreach ($path in $needed) { if (-not (Test-Path -LiteralPath $path)) { throw "Missing: $path" } }
 
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -84,6 +87,7 @@ function Invoke-Capture([string]$Exe, [string[]]$Arguments) {
     # Windows PowerShell turns a native tool's stderr into errors, which 'Stop' would make fatal.
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0
     try {
         $lines = @(& $Exe @Arguments 2>&1 | ForEach-Object { "$_" })
         return [pscustomobject]@{ Code = $LASTEXITCODE; Lines = $lines }
@@ -114,7 +118,22 @@ function Set-TightAcl([string]$Path, [string[]]$Grants) {
     }
 }
 
-function Get-UserSid { (Get-LocalUser -Name $User -ErrorAction SilentlyContinue).SID.Value }
+# StrictMode 2 throws on a property of $null, so every lookup that can find nothing is checked first.
+function Get-UserSid {
+    $u = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
+    if ($u) { return $u.SID.Value }
+    return $null
+}
+
+function Get-SshdService {
+    $s = Get-CimInstance -ClassName Win32_Service -Filter "Name='sshd'"
+    if (-not $s) { throw 'The sshd service is not installed on this machine.' }
+    return $s
+}
+
+function Get-RegistryValue([string]$Path, [string]$Name) {
+    try { return Get-ItemPropertyValue -Path $Path -Name $Name -ErrorAction Stop } catch { return $null }
+}
 
 function Set-DenyRights([string]$Sid, [bool]$Present) {
     $tmp = Join-Path $env:TEMP "delta-secedit-$stamp"
@@ -203,7 +222,7 @@ function Set-SshdBlock([bool]$Present) {
 
 function Restart-SshdViaSystemTask {
     $name = 'Delta one-off sshd restart'
-    $before = (Get-CimInstance Win32_Service -Filter "Name='sshd'").ProcessId
+    $before = (Get-SshdService).ProcessId
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
         -Argument '-NoProfile -NonInteractive -Command "Restart-Service -Name sshd -Force"'
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
@@ -213,7 +232,7 @@ function Restart-SshdViaSystemTask {
         $deadline = (Get-Date).AddSeconds(45)
         do {
             Start-Sleep -Milliseconds 500
-            $svc = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+            $svc = Get-SshdService
         } while (($svc.State -ne 'Running' -or $svc.ProcessId -eq $before) -and (Get-Date) -lt $deadline)
         if ($svc.State -ne 'Running' -or $svc.ProcessId -eq $before) { throw "sshd did not restart (state $($svc.State))." }
         Done "sshd restarted by SYSTEM task (pid $before -> $($svc.ProcessId))"
@@ -250,8 +269,7 @@ function Show-Summary {
     $u = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
     if ($u) {
         $groups = @(Get-LocalGroup | Where-Object { Test-Member $_.Name } | ForEach-Object { $_.Name })
-        $hidden = $false
-        try { $hidden = (Get-ItemPropertyValue -Path $UserList -Name $User -ErrorAction Stop) -eq 0 } catch { }
+        $hidden = (Get-RegistryValue $UserList $User) -eq 0
         Done "Hidden    : $(if ($hidden) { 'yes (not on the sign-in screen)' } else { 'no' })"
         Done "Account   : $User  enabled=$($u.Enabled)  password-required=$($u.PasswordRequired)  password-expires=$([bool]$u.PasswordExpires)  groups=$(if ($groups) { $groups -join ',' } else { 'none' })"
         Done 'Rights    :'
@@ -269,9 +287,9 @@ function Show-Summary {
             Where-Object { $_ -match '^(authorizedkeysfile|authenticationmethods|permittty|disableforwarding|allowtcpforwarding|allowagentforwarding|permituserrc|permituserenvironment|passwordauthentication|forcecommand) ' }
         $eff | ForEach-Object { Done "  effective for ${User}: $_" }
     }
-    $svc = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+    $svc = Get-SshdService
     Done "sshd      : $($svc.State), start $($svc.StartMode), pid $($svc.ProcessId)"
-    $shell = (Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -ErrorAction SilentlyContinue).DefaultShell
+    $shell = Get-RegistryValue 'HKLM:\SOFTWARE\OpenSSH' 'DefaultShell'
     Done "Shell     : $(if ($shell) { $shell } else { 'cmd.exe (default)' }) runs the forced command"
     if (Test-Path -LiteralPath $KeysTarget) {
         (Invoke-Capture $KeyGen @('-lf', $KeysTarget)).Lines | ForEach-Object { Done "Key       : $_" }
@@ -309,7 +327,7 @@ if ($Undo) {
         Remove-LocalUser -Name $User
         Done "removed $User and its profile"
     }
-    if (Get-ItemProperty -Path $UserList -Name $User -ErrorAction SilentlyContinue) {
+    if ($null -ne (Get-RegistryValue $UserList $User)) {
         Remove-ItemProperty -Path $UserList -Name $User
         Done 'removed the sign-in screen entry'
     }
