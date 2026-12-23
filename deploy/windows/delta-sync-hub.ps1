@@ -121,14 +121,15 @@ function Set-DenyRights([string]$Sid, [bool]$Present) {
         Invoke-Native secedit.exe @('/export', '/cfg', "$tmp\current.inf", '/areas', 'USER_RIGHTS', '/quiet')
         $current = Get-Content "$tmp\current.inf"
         $changes = @()
-        $rights = if ($Present) { $DenyRights } else { @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyServiceLogonRight', 'SeDenyBatchLogonRight') }
-        foreach ($right in $rights) {
+        # Every managed right reaches its wanted state, so a re-run with -SkipBatchDeny lifts that one.
+        foreach ($right in @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyServiceLogonRight', 'SeDenyBatchLogonRight')) {
+            $want = $Present -and ($DenyRights -contains $right)
             $line = $current | Where-Object { $_ -match "^$right\s*=" } | Select-Object -First 1
             $values = @()
             if ($line) { $values = @(($line -split '=', 2)[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
             $has = $values -contains "*$Sid"
-            if ($Present -and -not $has) { $values += "*$Sid" }
-            elseif (-not $Present -and $has) { $values = @($values | Where-Object { $_ -ne "*$Sid" }) }
+            if ($want -and -not $has) { $values += "*$Sid" }
+            elseif (-not $want -and $has) { $values = @($values | Where-Object { $_ -ne "*$Sid" }) }
             else { continue }
             $changes += "$right = $($values -join ',')"
         }
