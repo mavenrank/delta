@@ -23,7 +23,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from delta import __version__
+from delta import __version__, bridge
 from delta import config as config_mod
 from delta.gitstate import GitError, git
 from delta.machines import check_remotes, load_projects, local_path, scan_and_save
@@ -59,6 +59,8 @@ class Hub:
         self.data_version = 1  # bumps only when projects/snapshots change (jobs alone don't)
         self._cfg: tuple[float, config_mod.Config] | None = None
         self._state: tuple[int, int, dict] | None = None
+        self._export: tuple[int, bytes, str] | None = None
+        self._chats: bridge.Chats | None = None
 
     def cfg(self) -> config_mod.Config:
         """The config, re-read only when its file changes (the CLI may edit it while the app runs)."""
@@ -226,6 +228,19 @@ class Hub:
         return {**data, "version": self.version, "dataVersion": self._state[0], "app": __version__,
                 "statuses": STATUSES, "hidden": HIDDEN, "jobs": [dict(j) for j in reversed(self.jobs)]}
 
+    def projects_export(self) -> tuple[bytes, str]:
+        """`/api/projects` for other local apps (CCS): the body and its content ETag, per data version."""
+        if self._export is None or self._export[0] != self.data_version:
+            version = self.data_version
+            data = bridge.export(self.cfg())
+            self._export = (version, json.dumps(data, ensure_ascii=False).encode("utf-8"), bridge.etag(data))
+        return self._export[1], self._export[2]
+
+    def chats(self) -> dict:
+        if self._chats is None:
+            self._chats = bridge.Chats(self.cfg())
+        return self._chats.get(self.cfg())
+
     def local_checkout(self, path: str) -> str:
         """Only paths this machine reported may be inspected or opened."""
         cfg = self.cfg()
@@ -324,11 +339,14 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
         def log_message(self, *args) -> None:  # quiet
             pass
 
-        def _send(self, code: int, body: bytes, kind: str = "application/json", cache: str = "no-store") -> None:
+        def _send(self, code: int, body: bytes, kind: str = "application/json", cache: str = "no-store",
+                  etag: str = "") -> None:
             self.send_response(code)
             self.send_header("Content-Type", kind if kind.startswith("font/") else kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", cache)
+            self.send_header("Cache-Control", "no-cache" if etag else cache)
+            if etag:
+                self.send_header("ETag", etag)
             self.end_headers()
             self.wfile.write(body)
 
@@ -347,7 +365,8 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             url = urlparse(self.path)
-            hub.last_seen = time.time()
+            if url.path != "/api/projects":  # another app reading projects doesn't keep the window's server alive
+                hub.last_seen = time.time()
             if url.path == "/api/ping":
                 self._json({"app": "delta", "version": __version__})
                 return
@@ -362,6 +381,17 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
                 elif url.path == "/api/state":
                     since = parse_qs(url.query).get("since", ["0"])[0]
                     self._json(hub.state(int(since) if since.isdigit() else 0))
+                elif url.path == "/api/projects":
+                    body, tag = hub.projects_export()
+                    if self.headers.get("If-None-Match") == tag:
+                        self.send_response(304)
+                        self.send_header("ETag", tag)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    else:
+                        self._send(200, body, etag=tag)
+                elif url.path == "/api/chats":
+                    self._json(hub.chats())
                 elif url.path == "/api/history":
                     self._json(hub.history(parse_qs(url.query).get("path", [""])[0]))
                 elif url.path == "/api/events":

@@ -38,6 +38,7 @@ class Config:
     stale_days: int = 90
     t3_state: str = ""
     t3_environment: str = ""
+    ccs_url: str = "http://127.0.0.1:8787"  # the local CCS chat archive; empty turns the link off
 
     @property
     def machine_name(self) -> str:

@@ -36,10 +36,11 @@ class TempHome(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        self._env = {k: os.environ.get(k) for k in ("DELTA_CONFIG", "DELTA_CACHE", "GH_CONFIG_DIR")}
+        self._env = {k: os.environ.get(k) for k in ("DELTA_CONFIG", "DELTA_CACHE", "GH_CONFIG_DIR", "DELTA_CCS_URL")}
         os.environ["DELTA_CONFIG"] = str(self.root / "config.yaml")
         os.environ["DELTA_CACHE"] = str(self.root / "cache")
         os.environ["GH_CONFIG_DIR"] = str(self.root / "gh")  # never the real gh sign-ins
+        os.environ["DELTA_CCS_URL"] = ""  # never the real CCS; tests that need one start a fake
 
     def tearDown(self) -> None:
         for key, value in self._env.items():

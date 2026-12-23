@@ -96,6 +96,18 @@ can't answer falls back to `git ls-remote` with your SSH keys and aliases. So de
 as private, and deleted or renamed ones show as "unreachable". The app checks once a day while open,
 or whenever you press the button next to Accounts.
 
+## Chats (CCS)
+
+If CCS (the chat archive) runs on the same machine, each project's **Chats** tab shows how many
+chats from any app worked in its folders, where they ran, and links to the latest ones. CCS, in
+turn, labels each chat with its Delta project. The two apps only read each other's localhost API:
+
+- `GET http://127.0.0.1:8765/api/projects` (ETag) or `delta projects --json`: every project and the
+  folders it lives in on each machine. Paths are matched after `bridge.norm`: forward slashes,
+  Windows paths casefolded, no trailing slash. The longest matching folder on the same machine wins.
+- Delta reads `GET <ccs_url>/api/activity/by-project` with a 2-second timeout and keeps the last answer.
+- Project links: `http://127.0.0.1:8765/#/project/<id>` (add `/remotes`, `/history` or `/chats`).
+
 ## Private
 
 `delta set <project> --private` or `delta config add <folder> --private`. Private checkouts and
@@ -124,6 +136,7 @@ stale_days: 90
 accounts: []              # host/owner that are yours beyond gh sign-ins, e.g. github.com/purpledogg-89
 t3_state: ""              # defaults to ~/.t3/userdata/statev2.sqlite
 t3_environment: ""        # T3 environment id, enables t3-thread:// links
+ccs_url: http://127.0.0.1:8787   # the local CCS chat archive; "" turns the link off
 ```
 
 ## Development

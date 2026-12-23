@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+### Added
+- **CCS link.** Delta and CCS (the local chat archive) now read each other through their localhost APIs. Neither app reads the other's files.
+  - `GET /api/projects` (with an ETag) and `delta projects --json` list every project and the folders it lives in on every machine, with branch, dirty and unpushed counts. CCS uses them to put a project badge on each chat.
+  - The project drawer's Threads tab is now **Chats**. It shows CCS's chat count, the apps and machines the chats came from, and links to the latest chats, plus the T3 threads it showed before. When CCS isn't running, it shows the last copy it got, or nothing.
+  - Projects have links: `http://127.0.0.1:8765/#/project/<id>[/copies|remotes|history|chats]`.
+  - New config setting `ccs_url` (default `http://127.0.0.1:8787`); set it empty to turn the link off.
+
 ## [0.11.1] - 2026-12-23
 
 ### Fixed

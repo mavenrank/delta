@@ -132,6 +132,18 @@ def autosync(
     out.print("Scheduled sync removed." if off else f"Sync scheduled every {every} min ({system}). Log: {_cfg().cache / 'sync.log'}")
 
 
+@app.command("projects")
+def projects_cmd(as_json: bool = typer.Option(True, "--json", help="Print JSON (the only format).")) -> None:
+    """Projects and the folders they live in on every machine, as JSON for other apps (CCS).
+
+    The same body as the app's GET /api/projects; works without the app running, never uses the network."""
+    from delta import bridge
+
+    sys.stdout.flush()
+    sys.stdout.buffer.write(json.dumps(bridge.export(_cfg()), ensure_ascii=False).encode("utf-8") + b"\n")
+    sys.stdout.buffer.flush()
+
+
 @app.command("ls")
 def list_projects(
     status: str | None = typer.Option(None, "--status", "-s", help="Only this status."),
