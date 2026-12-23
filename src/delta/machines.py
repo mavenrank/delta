@@ -82,7 +82,8 @@ def check_remotes(cfg: Config, keys: list[str] | None = None) -> dict[str, dict]
     snaps = load_all(cfg)
     results = check(cfg, snaps, keys)
     own = snaps.get(cfg.machine_name) or scan_and_save(cfg)
-    own["remote_info"] = {**(own.get("remote_info") or {}), **results}
+    # a full check replaces this machine's answers; a per-project check updates them
+    own["remote_info"] = results if keys is None else {**(own.get("remote_info") or {}), **results}
     save(cfg, own, Catalogue.load(cfg.data))
     return results
 
