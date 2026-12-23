@@ -5,13 +5,18 @@ A sync downloads the peer's files, keeps the newest snapshot per machine and the
 each catalogue entry, then uploads the merged result. Peers relay for each other, so a laptop that
 syncs only with a hub still sees every other laptop.
 
-Peer spec: "user@host" (data in ~/.local/share/delta there), "user@host:relative/or/abs/dir",
-or a local/mounted folder path.
+Peer specs:
+- "endpoint:user@host": the restricted endpoint (delta.endpoint) behind a forced-command Delta key
+  (~/.ssh/delta_ed25519). One SSH session per sync, nothing else can run with that key. Preferred.
+- "user@host" (data in ~/.local/share/delta there) or "user@host:relative/or/abs/dir": sftp with the
+  user's normal SSH setup (older; being retired).
+- a local/mounted folder path.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +24,7 @@ from pathlib import Path
 
 from delta.config import Config, expand
 from delta.projects import Catalogue, slug
+from delta.store import ShareLock
 
 REMOTE_DEFAULT = ".local/share/delta"
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5"]
@@ -26,6 +32,83 @@ SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveI
 
 class PeerError(RuntimeError):
     pass
+
+
+ENDPOINT = "endpoint:"
+
+
+def is_endpoint(spec: str) -> bool:
+    return spec.startswith(ENDPOINT)
+
+
+def ssh_command(cfg: Config, host: str, command: str) -> list[str]:
+    """ssh with the Delta key only: no user ssh config (-F none), no agent, no forwarding, no tty."""
+    return ["ssh", "-F", "none", "-i", str(expand(cfg.ssh_key)), "-o", "IdentitiesOnly=yes",
+            "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3", "-o", "RequestTTY=no",
+            "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no",
+            "-o", "PermitLocalCommand=no", "-o", "LogLevel=ERROR", "-T", host, command]
+
+
+def call_endpoint(cfg: Config, spec: str, command: str, payload: bytes = b"") -> bytes:
+    host = spec.removeprefix(ENDPOINT)
+    if not re.match(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$", host):
+        raise PeerError(f"bad endpoint peer {spec!r} (use endpoint:user@host)")
+    if not expand(cfg.ssh_key).exists():
+        raise PeerError(f"no Delta key at {cfg.ssh_key} (run: delta keygen)")
+    try:
+        result = subprocess.run(ssh_command(cfg, host, command), input=payload, capture_output=True,
+                                timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PeerError(str(exc)) from exc
+    if result.returncode:
+        err = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise PeerError(err[-1] if err else f"ssh exited {result.returncode}")
+    return result.stdout
+
+
+def _bundle_out(cfg: Config) -> tuple[dict, list[str]]:
+    """This machine's copy of the shared data, minus anything the hub would reject (reported)."""
+    from delta.bundle import BundleError, check_snapshot, parse_catalogue
+
+    skipped, machines = [], {}
+    for path in sorted((cfg.data / "machines").glob("*.json")):
+        try:
+            snap = check_snapshot(path.stem, json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            skipped.append(f"{path.stem}: {exc}")
+            continue
+        snap = {**snap, "checkouts": [c for c in snap.get("checkouts", []) if not cfg.is_excluded_checkout(c)]}
+        machines[path.stem] = snap
+    path = cfg.data / "projects.yaml"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    try:
+        parse_catalogue(text)
+    except BundleError as exc:
+        raise PeerError(f"this machine's projects.yaml would be rejected: {exc}") from None
+    return {"schema": 1, "from": cfg.machine_name, "catalogue": text, "machines": machines}, skipped
+
+
+def exchange(cfg: Config, spec: str, stage: Path) -> tuple[int, int, int, dict]:
+    """One round trip with an endpoint hub. Returns (snapshots received, catalogue edits taken here,
+    snapshots sent, the hub's stats)."""
+    from delta.bundle import BundleError, decode, encode
+
+    out, _skipped = _bundle_out(cfg)
+    wire = call_endpoint(cfg, spec, "exchange", encode(out))
+    try:
+        reply = decode(wire)
+    except BundleError as exc:
+        raise PeerError(f"the hub's reply was rejected: {exc}") from None
+    (stage / "machines").mkdir(parents=True, exist_ok=True)
+    for name, snap in reply.get("machines", {}).items():
+        snap = {**snap, "checkouts": [c for c in snap.get("checkouts", []) if not cfg.is_excluded_checkout(c)]}
+        (stage / "machines" / f"{name}.json").write_text(json.dumps(snap, indent=1, ensure_ascii=False),
+                                                         encoding="utf-8")
+    if reply.get("catalogue", "").strip():
+        (stage / "projects.yaml").write_text(reply["catalogue"], encoding="utf-8")
+    snaps, entries = merge(cfg, stage)
+    return snaps, entries, len(out["machines"]), reply.get("stats") or {}
 
 
 def is_local(spec: str) -> bool:
@@ -96,6 +179,11 @@ def upload(spec: str, data: Path, files: list[Path], catalogue: bool) -> None:
 
 def merge(cfg: Config, stage: Path) -> tuple[int, int]:
     """Fold a downloaded peer copy into data_dir. Returns (snapshots taken, catalogue entries taken)."""
+    with ShareLock(cfg.data):
+        return _merge(cfg, stage)
+
+
+def _merge(cfg: Config, stage: Path) -> tuple[int, int]:
     machines = cfg.data / "machines"
     machines.mkdir(parents=True, exist_ok=True)
     snaps = 0
@@ -161,6 +249,12 @@ def sync(cfg: Config) -> list[tuple[str, str]]:
         shutil.rmtree(stage, ignore_errors=True)
         stage.mkdir(parents=True)
         try:
+            if is_endpoint(spec):
+                snaps, entries, sent, hub = exchange(cfg, spec, stage)
+                results.append((spec, (f"ok: received {snaps} snapshots and {entries} catalogue edits, "
+                                      f"sent {sent} snapshots (the hub took {hub.get('took_snapshots', 0)} "
+                                      f"and {hub.get('took_entries', 0)} catalogue edits)")))
+                continue
             download(spec, stage)
             snaps, entries = merge(cfg, stage)
             files, catalogue = outgoing(cfg, stage)

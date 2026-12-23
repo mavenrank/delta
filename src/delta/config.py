@@ -40,6 +40,9 @@ class Config:
     exclude_remote_aliases: list[str] = field(default_factory=lambda: ["github-fleet*"])
     repos_only: list[str] = field(default_factory=list)  # scan folders where plain subfolders are not projects
     peers: list[str] = field(default_factory=list)
+    ssh_key: str = "~/.ssh/delta_ed25519"  # the Delta-only key endpoint: peers use (delta keygen)
+    backup_dir: str = "~/.local/share/delta-backups"  # daily copies; keep it outside data_dir
+    backup_days: int = 30
     accounts: list[str] = field(default_factory=list)  # host/owner that are yours, beyond gh sign-ins
     editor: str = "code"
     stale_days: int = 90

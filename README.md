@@ -74,6 +74,29 @@ merge by their `updated` time. Logs go to `~/.cache/delta/sync.log`.
 
 Current setup: `friday-mba` is the hub. `fjora`, `notebook14` and `friday-mbp` list it as their peer.
 
+### Restricted endpoint (preferred)
+
+A Delta-only key that can do nothing but sync, instead of sftp with your normal SSH keys:
+
+```sh
+delta keygen                                   # on each machine: ~/.ssh/delta_ed25519 (prints the public key)
+delta hub-line delta_ed25519.pub --peer fjora  # on the hub: the authorized_keys line for that peer's key
+delta config peer endpoint:ananth@friday-mba   # on the peer
+```
+
+The line looks like `restrict,command="<python> -I -m delta.endpoint --share <data_dir> --hub <hub>
+--peer <peer>" ssh-ed25519 ...`. With it, the key can run `version`, `pull` and `exchange` (one SSH
+session per sync), and nothing else: no shell, sftp, terminal or forwarding. Pushes are size-capped
+and validated, and a bad one changes nothing. The fleet exclusions apply on the hub too, and each key
+gets 6 syncs a minute. Refusals are logged in `<data_dir>/.endpoint/endpoint.log`.
+
+### Backups
+
+Each day the scheduled check copies `projects.yaml` and `machines/` to `~/.local/share/delta-backups/<date>/`,
+where peer keys can't write, and keeps 30 days. `delta restore` lists the backups and `delta restore <date>`
+puts one back; the restored values win on every machine at the next sync. Each restore first saves the
+current state as `pre-restore-<time>`, so `delta restore pre-restore-<time>` undoes it.
+
 Checkouts sharing a remote (including GitHub + Codeberg mirrors) become one project automatically.
 A copy without a remote joins the project whose remote has the same repo name, if exactly one does.
 Otherwise it groups with same-named folders on other machines. `delta set` pins anything that groups wrong.
@@ -158,6 +181,9 @@ accounts: []              # host/owner that are yours beyond gh sign-ins, e.g. g
 t3_state: ""              # defaults to ~/.t3/userdata/statev2.sqlite
 t3_environment: ""        # T3 environment id, enables t3-thread:// links
 ccs_url: http://127.0.0.1:8787   # the local CCS chat archive; "" turns the link off
+ssh_key: ~/.ssh/delta_ed25519   # the Delta-only key that endpoint: peers use
+backup_dir: ~/.local/share/delta-backups   # daily copies of the shared data; must be outside data_dir
+backup_days: 30
 ```
 
 ## Development

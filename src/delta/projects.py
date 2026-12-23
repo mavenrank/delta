@@ -62,6 +62,14 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def _signature(path: Path) -> tuple[int, int] | None:
+    try:
+        st = os.stat(path)
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
+
+
 def merge_notes(mine: str, theirs: str, theirs_wins: bool) -> str:
     """Never drop a note line: keep the superset, else the newer text plus the other side's missing lines."""
     a, b = mine.splitlines(), theirs.splitlines()
@@ -81,12 +89,23 @@ class Catalogue:
     @classmethod
     def load(cls, data_dir: Path) -> Catalogue:
         path = data_dir / "projects.yaml"
-        raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        catalogue = cls.parse(text, path)
+        catalogue._disk = _signature(path)
+        return catalogue
+
+    @classmethod
+    def parse(cls, text: str, path: Path = Path("projects.yaml")) -> Catalogue:
+        raw = yaml.safe_load(text) or {} if text else {}
         fields = Entry.__dataclass_fields__
         entries = [Entry(**{k: v for k, v in item.items() if k in fields}) for item in raw.get("projects") or []]
         catalogue = cls(path, entries)
         catalogue._remember()
         return catalogue
+
+    def dump(self) -> str:
+        body = {"projects": [e.to_yaml() for e in sorted(self.entries, key=lambda e: e.id)]}
+        return yaml.safe_dump(body, sort_keys=False, allow_unicode=True)
 
     def _remember(self) -> None:
         self._loaded = {e.id: ({f: getattr(e, f) for f in EDITABLE}, dict(e.stamps)) for e in self.entries}
@@ -105,13 +124,17 @@ class Catalogue:
                     e.updated = max(e.updated, now)
 
     def save(self) -> None:
+        """Write under the data folder's lock. If another writer (a sync, the hub endpoint, another
+        window) changed the file since it was loaded, their edits are merged in first, not lost."""
+        from delta.store import ShareLock, write_atomic
+
         self._stamp_edits()
+        with ShareLock(self.path.parent):
+            if getattr(self, "_disk", None) is not None and _signature(self.path) != self._disk:
+                self.merge(Catalogue.load(self.path.parent))
+            write_atomic(self.path, self.dump())
+            self._disk = _signature(self.path)
         self._remember()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".yaml.tmp")
-        body = {"projects": [e.to_yaml() for e in sorted(self.entries, key=lambda e: e.id)]}
-        tmp.write_text(yaml.safe_dump(body, sort_keys=False, allow_unicode=True), encoding="utf-8")
-        os.replace(tmp, self.path)
 
     def merge(self, other: Catalogue) -> int:
         """Fold in another copy field by field: the newest edit of each field wins, notes keep every line.

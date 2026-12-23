@@ -184,7 +184,21 @@ def main(argv: list[str] | None = None) -> int:
         run(cfg, reason)
     except Busy:
         return 0
+    daily_backup(cfg)
     return 0
+
+
+def daily_backup(cfg: config_mod.Config) -> None:
+    """Once a day, copy the shared data somewhere peer keys can't reach. Problems go to sync.log."""
+    if (config_mod.expand(cfg.backup_dir) / datetime.now().date().isoformat()).exists():
+        return  # the usual case: one stat
+    from delta import backup, peers
+
+    try:
+        if (made := backup.daily(cfg)) is not None:
+            peers.log(cfg, [("backup", f"saved {made}")])
+    except Exception as exc:  # noqa: BLE001 - a failed backup must not stop the scheduled check
+        peers.log(cfg, [("backup", f"failed: {exc}")])
 
 
 if __name__ == "__main__":

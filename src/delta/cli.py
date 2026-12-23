@@ -541,6 +541,93 @@ def version() -> None:
     out.print(f"delta {__version__}")
 
 
+@app.command()
+def keygen() -> None:
+    """Create this machine's Delta-only SSH key (~/.ssh/delta_ed25519) if missing, and print it."""
+    import subprocess
+
+    cfg = _cfg()
+    key = config_mod.expand(cfg.ssh_key)
+    if not key.exists():
+        key.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"delta@{cfg.machine_name}",
+                        "-f", str(key)], check=True)
+        out.print(f"Created {key}")
+    pub = key.with_name(key.name + ".pub")
+    finger = subprocess.run(["ssh-keygen", "-lf", str(pub)], capture_output=True, text=True, check=False).stdout
+    out.print(pub.read_text(encoding="utf-8").strip(), soft_wrap=True)
+    out.print(f"[dim]{escape(finger.strip())}[/]")
+
+
+@app.command("hub-line")
+def hub_line(
+    pubkey: str = typer.Argument(..., help="The peer's delta_ed25519.pub file, or the key text itself."),
+    peer: str = typer.Option(..., "--peer", help="The peer's machine name (as in its snapshots)."),
+    python: str = typer.Option("", "--python", help="Interpreter for the endpoint (default: this Delta's)."),
+    share: str = typer.Option("", "--share", help="The shared data folder (default: data_dir)."),
+    hub: str = typer.Option("", "--hub", help="This hub's machine name (default: this machine)."),
+) -> None:
+    """Print the authorized_keys line that lets a peer's Delta key run only the sync endpoint."""
+    import re
+
+    from delta.bundle import MACHINE
+
+    cfg = _cfg()
+    path = config_mod.expand(pubkey)
+    text = path.read_text(encoding="utf-8").strip() if path.is_file() else pubkey.strip()
+    match = re.fullmatch(r"(ssh-ed25519 [A-Za-z0-9+/]+={0,3})(?: (\S+))?", text)
+    if not match:
+        _fail("Expected one ssh-ed25519 public key.")
+    hub = hub or cfg.machine_name
+    if not (MACHINE.match(peer) and MACHINE.match(hub)):
+        _fail("Machine names are lowercase letters, digits and dashes (up to 32).")
+    python, share = python or sys.executable, share or str(cfg.data)
+    if any(c in python + share for c in '" \n'):
+        _fail("The interpreter and share paths must not contain spaces or quotes.")
+    command = f"{python} -I -m delta.endpoint --share {share} --hub {hub} --peer {peer}"
+    out.print(f'restrict,command="{command}" {match.group(1)} delta@{peer}', soft_wrap=True)
+
+
+@app.command()
+def backup(list_only: bool = typer.Option(False, "--list", help="Only list the backups.")) -> None:
+    """Take today's backup of the shared data now (the schedule does this daily), and list backups."""
+    from delta import backup as backup_mod
+
+    cfg = _cfg()
+    try:
+        if not list_only:
+            made = backup_mod.daily(cfg)
+            out.print(f"Saved {made}" if made else "Today's backup exists already.")
+        for item in backup_mod.available(cfg):
+            out.print(f"{item['name']}  {len(item['machines'])} machines"
+                      f"{'' if item['catalogue'] else '  (no catalogue)'}  [dim]{escape(item['path'])}[/]")
+    except backup_mod.BackupError as exc:
+        _fail(str(exc))
+
+
+@app.command()
+def restore(
+    name: str = typer.Argument("", help="A backup: YYYY-MM-DD, or pre-restore-... to undo a restore."),
+    catalogue_only: bool = typer.Option(False, "--catalogue-only", help="Leave machines/ as it is."),
+) -> None:
+    """Put a backup of projects.yaml and machines/ back. The state before is kept, so it can be undone."""
+    from delta import backup as backup_mod
+
+    cfg = _cfg()
+    try:
+        if not name:
+            for item in backup_mod.available(cfg):
+                out.print(f"{item['name']}  {len(item['machines'])} machines")
+            out.print("[dim]Restore one with: delta restore <name>[/]")
+            return
+        done = backup_mod.restore(cfg, name, catalogue_only)
+    except backup_mod.BackupError as exc:
+        _fail(str(exc))
+    out.print(f"Restored {done['restored']}: {done['entries']} catalogue entries"
+              f"{', machines ' + ', '.join(done['machines']) if done['machines'] else ''}.")
+    out.print(f"Undo with: delta restore {done['undo']}   (other machines get it at the next sync)")
+
+
 @config_app.command("show")
 def config_show() -> None:
     cfg = _cfg()
@@ -584,6 +671,15 @@ def config_account(account: str, remove: bool = typer.Option(False, "--remove"))
     config_mod.save(cfg)
     scan_and_save(cfg)
     out.print(f"Accounts declared here: {', '.join(cfg.accounts) or 'none'}")
+
+
+@config_app.command("data-dir")
+def config_data_dir(folder: str) -> None:
+    """Point Delta at another shared data folder (copy projects.yaml and machines/ there first)."""
+    cfg = _cfg()
+    cfg.data_dir = folder
+    config_mod.save(cfg)
+    out.print(f"data_dir: {cfg.data}")
 
 
 @config_app.command("add")

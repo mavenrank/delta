@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-24
+
+### Security
+- **A restricted sync endpoint replaces sftp for Delta keys.** A hub authorizes each peer's Delta-only key (`~/.ssh/delta_ed25519`, made by `delta keygen`) with a forced command (`restrict,command="<python> -I -m delta.endpoint --share … --hub … --peer …"`). That key can run exactly `version`, `pull` and `exchange`. Everything else is refused and logged in `<share>/.endpoint/endpoint.log`: a shell, other commands, sftp, scp, a terminal, port forwarding. At worst a stolen Delta key can change Delta's data, and it can't delete it.
+  - The endpoint runs under an isolated interpreter (`python -I`) and drops every environment variable except `SSH_ORIGINAL_COMMAND` and `SSH_CLIENT`. It doesn't read the hub user's config.
+  - What it receives is checked before it's used:
+    - sizes are capped (12 MB on the wire, 32 MB decompressed);
+    - the YAML loader allows plain data only (no tags, anchors or aliases);
+    - every catalogue field is type-checked and length-capped;
+    - machine names must match `^[a-z0-9-]{1,32}$` and the snapshot's own name;
+    - timestamps can't be in the future;
+    - a bundle must come from the key's own machine.
+
+    Anything wrong rejects the whole push and leaves the share unchanged.
+  - The fleet exclusions are re-applied on the hub, so an excluded checkout is dropped before anything is written.
+  - The endpoint writes only `machines/<name>.json`, `projects.yaml` and `.endpoint/` inside the share, each atomically. It never deletes, and it never overwrites the hub's own snapshot.
+  - Each peer key gets 6 pulls or exchanges and 30 requests a minute.
+- Peers of the form `endpoint:user@host` use the endpoint. The SSH call is `ssh -F none -i ~/.ssh/delta_ed25519 -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o RequestTTY=no -o ClearAllForwardings=yes`, so it ignores the user's SSH config and keys. One SSH session per sync. The old `user@host` sftp peers still work during the move.
+
+### Added
+- **Backups:** every day the scheduled check copies `projects.yaml` and `machines/` to `~/.local/share/delta-backups/YYYY-MM-DD/` (`backup_dir`, outside the data folder) and keeps 30 days (`backup_days`).
+  - `delta restore <date>` puts one back, and `--catalogue-only` restores just the project list. Restored fields win the next merge on every machine.
+  - The state before each restore is kept as `pre-restore-<time>` (the last 3), so `delta restore pre-restore-<time>` undoes it.
+  - `delta backup [--list]` takes one now or lists them.
+- `delta keygen` makes the Delta-only key. `delta hub-line <pubkey> --peer <machine>` prints the forced-command line for a hub's authorized keys. `delta config data-dir <folder>` points Delta at another folder.
+
+### Fixed
+- Writes to the data folder take a lock (`<data_dir>/.lock`). A project-list save that finds the file changed since it was loaded, by a sync, the hub endpoint or another window, merges those changes in first instead of overwriting them.
+
 ## [0.13.0] - 2026-12-23
 
 ### Changed
