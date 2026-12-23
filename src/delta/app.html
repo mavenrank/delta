@@ -67,7 +67,7 @@ kbd{font:500 14px var(--mono);color:var(--t3);border:1px solid var(--line2);bord
 
 /* list */
 .list{padding:0 var(--pad) 60px}
-.head,.row{display:grid;grid-template-columns:minmax(0,2.6fr) 160px minmax(0,1.1fr) minmax(0,.9fr) 107.5px 235px;column-gap:20px;align-items:center}
+.head,.row{display:grid;grid-template-columns:minmax(0,2.1fr) 150px minmax(0,1.15fr) minmax(0,1.25fr) 95px 200px;column-gap:20px;align-items:center}
 .head{position:sticky;top:79px;z-index:2;background:var(--bg);height:47.5px;border-bottom:1px solid var(--line);font-size:15px;color:var(--t3);font-weight:500}
 .head span{cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:5px;transition:color .1s}.head span:hover{color:var(--t2)}.head span.on{color:var(--t1)}
 .head .arrow{width:15px;height:15px;opacity:.8}
@@ -98,8 +98,8 @@ body.scrolling #rows,body.scrolling nav{pointer-events:none} /* no hover repaint
 .s-active,.s-idea,.s-paused{color:var(--t1)}
 .quiet{font-size:14px;color:var(--t3);margin-left:2px}
 .empty{padding:90px 20px;text-align:center;color:var(--t3);display:flex;flex-direction:column;align-items:center;gap:12.5px}.empty .i{width:27.5px;height:27.5px}
-@container (max-width:1325px){.head,.row{grid-template-columns:minmax(0,2.4fr) 160px minmax(0,1.2fr) 107.5px 220px}.head .c-branch,.row .c-branch{display:none}}
-@container (max-width:1025px){.head,.row{grid-template-columns:minmax(0,1fr) 160px 100px 187.5px}.head .c-where,.row .c-where{display:none}}
+@container (max-width:1060px){.head,.row{grid-template-columns:minmax(0,2.4fr) 150px minmax(0,1.2fr) 95px 200px}.head .c-branch,.row .c-branch{display:none}}
+@container (max-width:880px){.head,.row{grid-template-columns:minmax(0,1fr) 160px 100px 187.5px}.head .c-where,.row .c-where{display:none}}
 @container (max-width:700px){.head,.row{grid-template-columns:minmax(0,1fr) 150px}.head .c-when,.head .c-signals,.row .c-when,.row .c-signals{display:none}}
 
 /* menu */
@@ -128,10 +128,21 @@ aside.open{transform:none;visibility:visible;transition:transform .18s cubic-bez
 .card{border:1px solid var(--line2);border-radius:var(--r);padding:20px;margin-bottom:15px;background:var(--bg)}
 .card .h{display:flex;align-items:center;gap:12.5px;flex-wrap:wrap}.card .h .right{margin-left:auto;color:var(--t3);font-size:15px}
 .card .path{font:15px var(--mono);color:var(--t3);word-break:break-all;margin:10px 0 12.5px}
+.facts-inline{font-size:15px;margin-top:10px;line-height:1.6}
 .card .commit{display:flex;gap:10px;align-items:baseline;justify-content:space-between;font-size:16px;color:var(--t2)}
 .pills{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12.5px}
 .branches{margin:15px 0 0;padding:12.5px 0 0;border-top:1px solid var(--line);list-style:none;display:flex;flex-direction:column;gap:6px}
 .branches li{display:flex;align-items:center;gap:10px;font:15px var(--mono);color:var(--t2)}.branches li .tr{margin-left:auto;color:var(--t3);text-align:right}
+.rem{font:15px var(--mono);color:var(--t2);display:flex;align-items:center;gap:7.5px;min-width:0}.rem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rem .i{color:var(--t3)}.rem.theirs{color:var(--t3)}.rem.bad,.rem.bad .i{color:var(--red)}.rem.priv .i{color:var(--accent-2)}.rem .more{color:var(--t3);flex:none}
+.vis{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:500;white-space:nowrap}.vis::before{content:"";width:6px;height:6px;background:currentColor}
+.v-public{color:var(--green)}.v-private,.v-internal{color:var(--accent-2)}.v-unreachable{color:var(--red)}.v-no-access,.v-unknown,.v-{color:var(--amber)}.v-machine,.v-reachable{color:var(--cyan)}
+.copies{list-style:none;margin:15px 0 0;padding:12.5px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.copies li{display:flex;align-items:center;gap:12px;font-size:15.5px;min-width:0}.copies li .p{color:var(--t3);font:14.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.copies li .s{margin-left:auto;white-space:nowrap;color:var(--t2)}.copies li .s.ok{color:var(--green)}.copies li .s.push{color:var(--accent-2)}.copies li .s.pull{color:var(--cyan)}.copies li .s.off{color:var(--t3)}
+.copies li.missing{color:var(--t3)}
+.sec h3{display:flex;align-items:center}.sec h3 .h3btn{margin-left:auto;height:28px;width:28px;padding:0;justify-content:center;border:0;background:none;box-shadow:none;color:var(--t3)}.sec h3 .h3btn:hover{color:var(--t1);background:var(--s2)}
+.sec h3 small{font-size:13px;text-transform:none;letter-spacing:0;margin-left:8px;color:var(--t3);font-weight:400}
 .branches li .i{color:var(--t3)}.branches li.cur{color:var(--t1)}.branches li.cur .i{color:var(--accent)}
 .acts{display:flex;flex-wrap:wrap;gap:7.5px;margin-top:17.5px}
 .links{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:5px}
@@ -189,6 +200,9 @@ dialog::backdrop{background:#000b}dialog h3{margin:0 0 5px;font-size:20px;font-w
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
 <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 1 0 6 17.7"/><path d="M6 19h11.5"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
 <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/></symbol>
 </defs></svg>
@@ -197,6 +211,7 @@ dialog::backdrop{background:#000b}dialog h3{margin:0 0 5px;font-size:20px;font-w
  <div class="brand"><span class="mark">Δ</span>Delta<small id="ver"></small></div>
  <button class="btn sync" id="sync" title="Rescan here, ask peers to rescan, then exchange"><svg class="i"><use href="#i-sync"/></svg><span>Sync all machines</span></button>
  <div class="sec" id="views"></div>
+ <div class="sec"><h3>Accounts<small id="checked"></small><button class="btn h3btn" id="checkrem" title="Check remotes: public or private, still there? Asks GitHub/Codeberg/GitLab"><svg class="i sm"><use href="#i-sync"/></svg></button></h3><div id="accounts"></div></div>
  <div class="sec"><h3>Machines</h3><div id="machines"></div></div>
  <div class="sec"><h3>Activity</h3><div class="jobs" id="jobs"></div></div>
  <div class="live"><span class="dot" id="livedot"></span><span id="livetext">Connecting…</span></div>
@@ -207,7 +222,7 @@ dialog::backdrop{background:#000b}dialog h3{margin:0 0 5px;font-size:20px;font-w
   <button class="btn accent" id="newbtn"><svg class="i"><use href="#i-plus"/></svg>New idea</button></div>
  <div class="list"><div class="head" id="head">
   <span data-k="name">Project</span><span data-k="status">Status</span><span data-k="machines" class="c-where">Where</span>
-  <span class="c-branch" data-k="branch">Branch</span><span data-k="last_activity" class="c-when">Updated</span><span data-k="flags" class="c-signals" style="justify-content:flex-end">Signals</span></div>
+  <span class="c-branch" data-k="remote">Remote</span><span data-k="last_activity" class="c-when">Updated</span><span data-k="flags" class="c-signals" style="justify-content:flex-end">Signals</span></div>
   <div id="rows"></div></div>
 </main>
 </div>
@@ -232,32 +247,44 @@ const now=()=>Date.now()/1e3, iso=v=>v?Date.parse(v)/1e3:0;
 const ago=t=>{if(!t)return"—";const s=now()-t;for(const[u,n]of[["y",31536e3],["mo",2592e3],["d",864e2],["h",36e2],["m",60]])if(s>=n)return Math.floor(s/n)+u+" ago";return"just now"};
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const short=path=>String(path||"").replace(/^([A-Za-z]:\\Users\\[^\\]+|\/(Users|home)\/[^/]+)/,"~");
-let S=null, ui={view:"open",machine:"",sort:"last_activity",dir:-1,open:null,tab:"overview",histPath:"",expandedJob:null};
-try{const saved=JSON.parse(localStorage.getItem("delta-ui")||"{}");for(const k of["view","machine","sort","dir"])if(k in saved)ui[k]=saved[k]}catch(e){}
-const persist=()=>{try{localStorage.setItem("delta-ui",JSON.stringify({view:ui.view,machine:ui.machine,sort:ui.sort,dir:ui.dir}))}catch(e){}};
+let S=null, ui={view:"open",machine:"",acct:"",sort:"last_activity",dir:-1,open:null,tab:"overview",histPath:"",expandedJob:null};
+try{const saved=JSON.parse(localStorage.getItem("delta-ui")||"{}");for(const k of["view","machine","acct","sort","dir"])if(k in saved)ui[k]=saved[k]}catch(e){}
+const persist=()=>{try{localStorage.setItem("delta-ui",JSON.stringify({view:ui.view,machine:ui.machine,acct:ui.acct,sort:ui.sort,dir:ui.dir}))}catch(e){}};
 
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Delta-Token":TOKEN},body:JSON.stringify(body)});
  const j=await r.json().catch(()=>({error:r.statusText}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
 function toast(msg,bad){const el=document.createElement("div");el.className="toast"+(bad?" bad":"");el.innerHTML=ic(bad?"alert":"check")+`<span>${esc(msg)}</span>`;$("#toasts").append(el);setTimeout(()=>el.remove(),bad?9000:4000)}
 
 // ---------- model ----------
-const ATTN=p=>p.flags.some(f=>f!=="stash");
+const ATTN=p=>p.flags.some(f=>f!=="stash"&&f!=="no remote");
 const stale=p=>p.checkouts.length&&p.last_activity<now()-S.staleDays*864e2&&(!p.status||p.status==="active");
 const VIEWS=[["open","Open","open",p=>!S.hidden.includes(p.status)],["attention","Needs attention","alert",p=>ATTN(p)&&!S.hidden.includes(p.status)],
  ["untriaged","No status","inbox",p=>!p.status],["idea","Ideas","idea",p=>p.status==="idea"],["active","Active","active",p=>p.status==="active"],
  ["paused","Paused","pause",p=>p.status==="paused"],["stale","Gone quiet","moon",p=>stale(p)],["hidden","Done & archived","archive",p=>S.hidden.includes(p.status)],["all","Everything","layers",()=>true]];
 const view=()=>VIEWS.find(v=>v[0]===ui.view)||VIEWS[0];
 const hay=new Map(); // lower-cased search text per project, rebuilt when data changes
-function visible(p,q){if(!view()[3](p))return false;if(ui.machine&&!p.machines.includes(ui.machine))return false;return!q||(hay.get(p.id)||"").includes(q)}
+const forge=p=>p.remotes.filter(r=>r.kind!=="machine");
+const ACCTS={others:p=>forge(p).length&&!forge(p).some(r=>r.mine),none:p=>p.flags.includes("no remote"),private:p=>forge(p).some(r=>r.visibility==="private"||r.visibility==="internal"),
+ public:p=>forge(p).some(r=>r.visibility==="public"&&r.mine),gone:p=>forge(p).some(r=>r.visibility==="unreachable")};
+const inAcct=(p,a)=>!a||(ACCTS[a]?ACCTS[a](p):p.remotes.some(r=>r.account===a));
+function visible(p,q){if(!view()[3](p))return false;if(ui.machine&&!p.machines.includes(ui.machine))return false;if(!inAcct(p,ui.acct))return false;return!q||(hay.get(p.id)||"").includes(q)}
 const freshness=t=>{const a=now()-iso(t);return a<2700?"fresh":a<21600?"aging":"old"};
-const branchOf=p=>{const c=p.checkouts.find(c=>c.machine===S.machine)||p.checkouts[0];return c&&c.branch||""};
 const proj=id=>S.projects.find(p=>p.id===id);
 
 // ---------- sidebar ----------
 function drawNav(){
  $("#ver").textContent="v"+S.app;
- const scoped=S.projects.filter(p=>!ui.machine||p.machines.includes(ui.machine));
+ const scoped=S.projects.filter(p=>(!ui.machine||p.machines.includes(ui.machine))&&inAcct(p,ui.acct));
  $("#views").innerHTML=VIEWS.map(([k,l,i,f])=>`<button class="item ${ui.view===k?"on":""}" data-view="${k}">${ic(i)}<span>${l}</span><span class="n">${scoped.filter(f).length}</span></button>`).join("");
+ const inScope=S.projects.filter(p=>(!ui.machine||p.machines.includes(ui.machine))&&view()[3](p));
+ const mine=S.accounts.map(a=>[a,inScope.filter(p=>inAcct(p,a)).length]).filter(([,n])=>n);
+ const extra=[["others","Others' repos","users"],["none","No remote","laptop"],["private","Private","lock"],["public","Public (yours)","globe"],["gone","Remote missing","alert"]]
+  .map(([k,l,i])=>[k,l,i,inScope.filter(ACCTS[k]).length]).filter(x=>x[3]||ui.acct===x[0]);
+ $("#accounts").innerHTML=mine.map(([a,n])=>`<button class="item ${ui.acct===a?"on":""}" data-acct="${esc(a)}" title="${esc(a)}">${ic("user")}<span>${esc(a.split("/").slice(1).join("/"))}<small class="muted"> ${esc(a.split("/")[0].replace(/\.(com|org)$/,""))}</small></span><span class="n">${n}</span></button>`).join("")+
+  extra.map(([k,l,i,n])=>`<button class="item ${ui.acct===k?"on":""}" data-acct="${k}">${ic(i)}<span>${l}</span><span class="n">${n}</span></button>`).join("");
+ const checks=S.projects.flatMap(p=>p.remotes.map(r=>r.checked_at||"")).filter(Boolean).sort();
+ $("#checked").textContent=checks.length?"· checked "+ago(iso(checks[checks.length-1])):"· not checked";
+ const rj=S.jobs.find(j=>j.kind==="remotes"&&["queued","running"].includes(j.state));$("#checkrem").disabled=!!rj;$("#checkrem svg").classList.toggle("spin",!!rj);
  const ms=Object.entries(S.machines).sort((a,b)=>(b[0]===S.machine)-(a[0]===S.machine)||a[0].localeCompare(b[0]));
  $("#machines").innerHTML=`<button class="item ${!ui.machine?"on":""}" data-machine="">${ic("layers")}<span>All machines</span><span class="n">${ms.length}</span></button>`+
   ms.map(([m,i])=>`<button class="item mach ${ui.machine===m?"on":""}" data-machine="${esc(m)}" title="${esc(i.os)} · delta ${esc(i.delta)} · ${i.checkouts} checkouts">
@@ -272,20 +299,24 @@ function drawNav(){
 // ---------- list (keyed: only rows whose content changed are touched) ----------
 const rowEls=new Map(), rowHtml=new Map();
 const statusBtn=p=>`<button class="st s-${esc(p.status)}" data-st="${esc(p.id)}" title="Change status"><span class="sdot"></span>${esc(cap(p.status)||"No status")}${ic("chev")}</button>`;
-const flags=p=>p.flags.map(f=>`<span class="flag f-${esc(f)}">${esc(f)}</span>`).join("");
-function rowInner(p){const br=branchOf(p);
+const flags=p=>p.flags.filter(f=>f!=="no remote").map(f=>`<span class="flag f-${esc(f)}">${esc(f)}</span>`).join("");
+const primary=p=>forge(p)[0]||p.remotes[0];
+function remCell(p){const r=primary(p);if(!r)return p.checkouts.some(c=>c.git)?`<span class="rem theirs">${ic("laptop","xs")}<span>local only</span></span>`:"";
+ const v=r.visibility,bad=v==="unreachable",priv=v==="private"||v==="internal";
+ return`<span class="rem ${r.mine?"":"theirs"} ${bad?"bad":""} ${priv?"priv":""}" title="${esc(r.key)} · ${esc(v||"not checked")}${r.mine?" · yours":""}">${ic(bad?"alert":priv?"lock":r.kind==="machine"?"laptop":v==="public"?"globe":"cloud","xs")}<span>${esc(r.kind==="machine"?r.host.split(".")[0]+" (ssh)":[p.id,p.name.toLowerCase().replace(/\.git$/,"")].includes(r.repo)?r.owner:r.owner+"/"+r.repo)}</span>${p.remotes.length>1?`<span class="more">+${p.remotes.length-1}</span>`:""}</span>`}
+function rowInner(p){
  return`<div class="name"><b><span>${esc(p.name)}</span>${p.private?ic("lock","xs lock"):""}</b><div class="d">${esc(p.description||p.tags.join(" · ")||(p.checkouts[0]?short(p.checkouts[0].path):"Idea · no code yet"))}</div></div>
  <div>${statusBtn(p)}${stale(p)?'<span class="quiet">quiet</span>':""}</div>
  <div class="machines c-where">${p.machines.map(m=>`<span class="mchip ${m===S.machine?"here":""}">${esc(m)}</span>`).join("")||'<span class="muted">—</span>'}</div>
- <div class="br c-branch">${br?ic("branch","xs")+`<span>${esc(br)}</span>`:""}</div>
+ <div class="c-branch">${remCell(p)}</div>
  <div class="when c-when">${ago(p.last_activity)}</div>
  <div class="signals c-signals">${flags(p)}${p.threads.length?`<span class="thr">${ic("chat","xs")}${p.threads.length}</span>`:""}</div>`}
 let lastOrder=null;
 function drawTable(){
  const q=$("#q").value.trim().toLowerCase(), k=ui.sort;
- const val=p=>k==="machines"?p.machines.length:k==="flags"?p.flags.length:k==="name"?p.name.toLowerCase():k==="branch"?branchOf(p):k==="status"?(p.status||"~"):p[k];
+ const val=p=>k==="machines"?p.machines.length:k==="flags"?p.flags.length:k==="name"?p.name.toLowerCase():k==="remote"?(primary(p)?.key||"~"):k==="status"?(p.status||"~"):p[k];
  const ps=S.projects.filter(p=>visible(p,q)).sort((a,b)=>{const x=val(a),y=val(b);return(x>y?1:x<y?-1:0)*ui.dir});
- $("#title").textContent=view()[1]+(ui.machine?` · ${ui.machine}`:"");
+ $("#title").textContent=view()[1]+(ui.machine?` · ${ui.machine}`:"")+(ui.acct?` · ${ui.acct.includes("/")?ui.acct.split("/").slice(1).join("/"):({others:"others' repos",none:"no remote",private:"private",public:"public",gone:"remote missing"})[ui.acct]}`:"");
  $("#count").textContent=`${ps.length} of ${S.projects.length}`;
  for(const s of document.querySelectorAll("#head span")){const on=s.dataset.k===k;s.classList.toggle("on",on);
   s.querySelector(".arrow")?.remove();if(on)s.insertAdjacentHTML("beforeend",ic(ui.dir>0?"up":"down","arrow"))}
@@ -320,12 +351,12 @@ function drawDrawer(){
  if(key===drawnKey)return; // nothing changed: keep scroll position and focus
  if(drawnKey&&d.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return; // don't clobber typing
  drawnKey=key;
- const tabs=[["overview","Overview","file",""],["copies","Copies","copies",p.checkouts.length],["history","History","history",""],["threads","Threads","chat",p.threads.length]];
+ const tabs=[["overview","Overview","file",""],["copies","Copies","copies",p.checkouts.length],["remotes","Remotes","cloud",p.remotes.length],["history","History","history",""],["threads","Threads","chat",p.threads.length]];
  d.innerHTML=`<div class="dh"><div class="row1"><h2>${esc(p.name)}</h2><button class="btn icon ghost" id="close" title="Close (Esc)">${ic("x")}</button></div>
   <div class="meta">${statusBtn(p)}<span class="mono">${esc(p.id)}</span><span>Updated ${ago(p.last_activity)}</span>${flags(p)}</div>
   <div class="tabs">${tabs.map(([k,l,i,n])=>`<button data-tab="${k}" class="${ui.tab===k?"on":""}">${ic(i,"sm")}${l}${n!==""?`<span class="n">${n}</span>`:""}</button>`).join("")}</div></div><div class="db" id="db"></div>`;
  d.classList.add("open");
- ({overview:tabOverview,copies:tabCopies,history:tabHistory,threads:tabThreads})[ui.tab](p,$("#db"));
+ ({overview:tabOverview,copies:tabCopies,remotes:tabRemotes,history:tabHistory,threads:tabThreads})[ui.tab](p,$("#db"));
 }
 function tabOverview(p,el){
  el.innerHTML=`<div class="field"><label for="f-name">Name</label><input class="in" id="f-name" data-f="name" value="${esc(p.name)}"></div>
@@ -370,6 +401,33 @@ function tabCopies(p,el){
  el.querySelectorAll("[data-hist]").forEach(b=>b.onclick=()=>{ui.tab="history";ui.histPath=b.dataset.hist;drawnKey="";drawDrawer()});
  el.querySelectorAll("[data-run]").forEach(b=>b.onclick=()=>runJob(b.dataset.run,[p.id]));
 }
+const VIS={public:"Public",private:"Private",internal:"Internal",unreachable:"Missing or no access",["no access"]:"Can't see it from here",unknown:"Check failed",machine:"On your machine",reachable:"Reachable","":"Not checked yet"};
+function copyState(c){const only=c.only_here||[];
+ const parts=c.tracking?[c.ahead&&`${c.ahead} to push`,c.behind&&`${c.behind} to pull`,c.gone&&"branch deleted on remote"].filter(Boolean):[c.matched?"on remote, not tracked":"not tracking"];
+ if(c.tracking&&!parts.length)parts.push("in sync");
+ if(only.length)parts.push(`${only.length} branch${only.length>1?"es":""} only here`);
+ return[c.ahead||only.length?"push":c.behind||c.gone?"pull":c.tracking?"ok":"off",parts.join(" · "),only]}
+function tabRemotes(p,el){
+ if(!p.remotes.length){el.innerHTML=`<div class="empty">${ic("cloud")}<span>${p.checkouts.some(c=>c.git)?"This code isn't on GitHub or anywhere else: it only exists on "+esc(p.machines.join(", "))+".":"No Git copies, so no remotes."}</span></div>`;return}
+ const missing=Object.keys(S.machines).filter(m=>!p.machines.includes(m));
+ el.innerHTML=p.remotes.map(r=>{const v=r.visibility||"",label=VIS[v]??v;
+  return`<div class="card"><div class="h">${ic(r.kind==="machine"?"laptop":v==="private"||v==="internal"?"lock":v==="public"?"globe":"cloud","sm")}
+   ${r.web?`<a class="mono" href="${esc(r.web)}" target="_blank" rel="noopener">${esc(r.key)}</a>`:`<span class="mono">${esc(r.key)}</span>`}
+   <span class="right"><span class="vis v-${esc(v.replace(" ","-"))}">${esc(label)}</span></span></div>
+   <div class="facts-inline muted">${[r.mine?(S.accounts.includes(r.account)?"Your account":"You can push"):"Someone else's ("+esc(r.account)+")",
+     r.fork&&("Fork"+(r.parent?" of "+esc(r.parent):"")),r.archived&&"Archived",r.default_branch&&"Default branch "+esc(r.default_branch),
+     r.pushed_at&&"Last push "+ago(iso(r.pushed_at)),"Remote name "+esc(r.names.join(", ")),r.checked_at&&"Checked "+ago(iso(r.checked_at))+" from "+esc(r.checked_from)].filter(Boolean).join(" · ")}</div>
+   ${r.error?`<div class="flag f-error" style="margin-top:10px">${esc(r.error)}</div>`:""}
+   <ul class="copies">${r.copies.map(c=>{const[k,t,only]=copyState(c);return`<li title="${esc(only.length?"Only here: "+only.join(", "):c.path)}"><span class="mchip ${c.machine===S.machine?"here":""}">${esc(c.machine)}</span><span class="p">${esc(short(c.path))}</span><span class="s ${k}">${esc(t)}</span></li>`}).join("")}
+</ul>
+   <div class="acts"><button class="btn small" data-check="${esc(p.id)}">${ic("sync","sm")}Check now</button>
+   ${r.kind==="forge"&&!S.accounts.includes(r.account)?`<button class="btn small" data-mine="${esc(r.account)}">${ic("user","sm")}${esc(r.owner)} is my account</button>`:""}
+</div></div>`}).join("");
+ if(missing.length)el.insertAdjacentHTML("afterbegin",`<p class="note" style="margin:0 0 15px">${ic("laptop","xs")} Not cloned on ${missing.map(m=>`<b>${esc(m)}</b>`).join(", ")}.</p>`);
+ el.querySelectorAll("[data-check]").forEach(b=>b.onclick=()=>runJob("remotes",[p.id]));
+ const acct=async account=>{try{await api("/api/account",{account,mine:true});toast(account+" marked as yours")}catch(e){toast(e.message,true)}};
+ el.querySelectorAll("[data-mine]").forEach(b=>b.onclick=()=>acct(b.dataset.mine));
+}
 function graphHtml(text){return text.split("\n").map(line=>{const m=line.match(/^([\s*|\\\/_.-]*)([0-9a-f]{7,12})?( \([^)]*\))?(.*)$/);if(!m)return esc(line);
  const[,g,h,r,rest]=m;const tail=esc(rest||"").replace(/\(([^()]*ago[^()]*)\)\s*$/,'<span class="m">($1)</span>');
  return`<span class="g">${esc(g)}</span>${h?`<span class="h">${h}</span>`:""}${r?`<span class="r">${esc(r)}</span>`:""}${tail}`}).join("\n")}
@@ -397,17 +455,19 @@ function tabThreads(p,el){
 // ---------- actions & events ----------
 async function runJob(kind,projects){try{await api("/api/jobs",{kind,projects,label:kind+(projects&&projects.length?" · "+projects.join(", "):"")});toast(cap(kind)+" queued")}catch(e){toast(e.message,true)}}
 $("#sync").onclick=()=>runJob("sync");
+$("#checkrem").onclick=()=>runJob("remotes");
 document.addEventListener("click",e=>{
  const st=e.target.closest("[data-st]");
  if(menuFor&&!e.target.closest("#menu")&&!st)closeMenu();
  if(st){e.stopPropagation();return menuFor===st.dataset.st?closeMenu():openMenu(st,st.dataset.st)}
- const t=e.target.closest("[data-view],[data-machine],[data-job],[data-tab],#head span[data-k],.row[data-id],#close");if(!t)return;
+ const t=e.target.closest("[data-view],[data-acct],[data-machine],[data-job],[data-tab],#head span[data-k],.row[data-id],#close");if(!t)return;
  if(t.id==="close")return closeDrawer();
  if(t.dataset.view){ui.view=t.dataset.view;persist();drawNav();return drawTable()}
+ if(t.dataset.acct!==undefined){ui.acct=ui.acct===t.dataset.acct?"":t.dataset.acct;persist();drawNav();return drawTable()}
  if(t.dataset.machine!==undefined&&t.classList.contains("item")){ui.machine=t.dataset.machine;persist();drawNav();return drawTable()}
  if(t.dataset.job){ui.expandedJob=ui.expandedJob===+t.dataset.job?null:+t.dataset.job;return drawNav()}
  if(t.dataset.tab){ui.tab=t.dataset.tab;drawnKey="";return drawDrawer()}
- if(t.dataset.k){ui.dir=ui.sort===t.dataset.k?-ui.dir:(["name","status","branch"].includes(t.dataset.k)?1:-1);ui.sort=t.dataset.k;persist();return drawTable()}
+ if(t.dataset.k){ui.dir=ui.sort===t.dataset.k?-ui.dir:(["name","status","remote"].includes(t.dataset.k)?1:-1);ui.sort=t.dataset.k;persist();return drawTable()}
  if(t.dataset.id)openProject(t.dataset.id)});
 let qFrame=0;$("#q").addEventListener("input",()=>{cancelAnimationFrame(qFrame);qFrame=requestAnimationFrame(drawTable)});
 document.addEventListener("keydown",e=>{const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
@@ -439,7 +499,7 @@ async function load(force){
  const fresh=!S||"projects" in next;
  if(!fresh)next.projects=S.projects;
  S=next;
- if(fresh){hay.clear();for(const p of S.projects)hay.set(p.id,[p.id,p.name,p.description,p.tags.join(" "),p.keys.join(" "),p.notes,...p.checkouts.map(c=>c.path+" "+(c.branch||""))].join(" ").toLowerCase())}
+ if(fresh){hay.clear();for(const p of S.projects)hay.set(p.id,[p.id,p.name,p.description,p.tags.join(" "),p.keys.join(" "),p.notes,...p.remotes.map(r=>r.key+" "+(r.visibility||"")),...p.checkouts.map(c=>c.path+" "+(c.branch||""))].join(" ").toLowerCase())}
  notifyJobs();drawNav();if(fresh)renderData()}
 function live(){const es=new EventSource("/api/events");
  es.onopen=()=>{$("#livedot").className="dot fresh";$("#livetext").textContent="Live"};

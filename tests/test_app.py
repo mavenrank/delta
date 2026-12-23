@@ -88,3 +88,27 @@ class AppServerTests(TempHome):
         self.assertEqual(self.call("/api/jobs", {"kind": "rm -rf"}, token=self.hub.token)[0], 400)
         self.assertEqual(self.call("/api/history?path=" + urllib.request.quote(str(self.root)))[0], 404)
         self.assertEqual(self.call("/api/open", {"path": str(self.root), "how": "folder"}, token=self.hub.token)[0], 404)
+
+    def test_mark_account_and_check_remotes_job(self):
+        from unittest import mock
+
+        from delta import remotes
+        from tests.helpers import git
+
+        git(self.repo, "remote", "add", "origin", "git@github.com:pal/alpha-tool.git")
+        self.call("/api/jobs", {"kind": "scan"}, token=self.hub.token)
+        self.wait_jobs()
+        project = next(p for p in self.call("/api/state")[1]["projects"] if p["id"] == "alpha-tool")
+        self.assertFalse(project["remotes"][0]["mine"])
+        status, body = self.call("/api/account", {"account": "github.com/pal"}, token=self.hub.token)
+        self.assertEqual((status, body["accounts"]), (200, ["github.com/pal"]))
+        self.assertEqual(self.call("/api/account", {"account": "nope"}, token=self.hub.token)[0], 400)
+        fake = lambda key, tokens, url, machine: {"visibility": "public", "checked_at": "2026-12-23T00:00:00+00:00"}
+        with mock.patch.object(remotes, "check_one", fake), mock.patch.object(remotes, "_gh_tokens", list):
+            self.call("/api/jobs", {"kind": "remotes", "projects": ["alpha-tool"]}, token=self.hub.token)
+            job = self.wait_jobs()[0]
+        self.assertEqual((job["state"], job["lines"]), ("done", ["checked 1 remotes: 1 public"]))
+        state = self.call("/api/state")[1]
+        remote = next(p for p in state["projects"] if p["id"] == "alpha-tool")["remotes"][0]
+        self.assertEqual((remote["mine"], remote["visibility"]), (True, "public"))
+        self.assertIn("github.com/pal", state["accounts"])

@@ -33,7 +33,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(errors="replace")
 out = Console(highlight=False)
 
-FLAG_STYLE = {"dirty": "yellow", "unpushed": "magenta", "behind": "cyan", "stash": "blue",
+FLAG_STYLE = {"dirty": "yellow", "unpushed": "magenta", "behind": "cyan", "stash": "blue", "no remote": "bright_black",
               "error": "red", "desync": "bright_red"}
 
 
@@ -147,7 +147,7 @@ def list_projects(
              if (all_ or status or p.status not in HIDDEN)
              and (not status or p.status == status)
              and (not machine or machine in p.machines)
-             and (not attention or set(p.flags()) - {"stash"})]
+             and (not attention or p.needs_attention())]
     if as_json:
         print(json.dumps([p.summary() for p in shown], indent=1, ensure_ascii=False))
         return
@@ -391,6 +391,61 @@ def pull(
     _network(projects or [], everything, pull=True, workers=workers)
 
 
+VIS_STYLE = {"public": "green", "private": "magenta", "internal": "magenta", "unreachable": "red",
+             "no access": "yellow", "unknown": "yellow", "machine": "cyan", "reachable": "cyan"}
+
+
+def copy_label(copy: dict) -> str:
+    """One copy against one remote, e.g. 'fjora 3 to push'."""
+    if copy["tracking"]:
+        parts = [f"{copy['ahead']} to push" if copy["ahead"] else "", f"{copy['behind']} to pull" if copy["behind"] else "",
+                 "branch deleted on remote" if copy["gone"] else ""]
+        state = ", ".join(x for x in parts if x) or "in sync"
+    else:
+        state = "on remote, not tracked" if copy.get("matched") else "not tracking"
+    if only := copy.get("only_here"):
+        state += f", {len(only)} branch{'es' if len(only) > 1 else ''} only here"
+    return f"{copy['machine']} {state}"
+
+
+@app.command()
+def remotes(
+    check: bool = typer.Option(False, "--check", help="Ask GitHub/Codeberg/GitLab (and git) first. Uses the network."),
+    account: str | None = typer.Option(None, "--account", "-a", help="Only this owner, e.g. mavenrank or github.com/mavenrank."),
+    mine: bool = typer.Option(False, "--mine", help="Only remotes under your accounts."),
+    visibility: str | None = typer.Option(None, "--visibility", "-v", help="public, private, unreachable, no access ..."),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Every remote: whose account, public or private, and whether each machine's copy is pushed."""
+    cfg = _cfg()
+    if check:
+        from delta.machines import check_remotes
+
+        with out.status("Checking remotes..."):
+            results = check_remotes(cfg)
+        out.print(f"Checked {len(results)} remotes from {cfg.machine_name}.")
+    _, projects, snaps = load_projects(cfg)
+    rows = [(p, r) for p in projects for r in p.remotes
+            if (not mine or r["mine"]) and (not visibility or r.get("visibility") == visibility)
+            and (not account or account.lower() in (r["account"], r["owner"]))]
+    if as_json:
+        out.print_json(json.dumps([{"project": p.id, **r} for p, r in rows]))
+        return
+    table = Table(box=None, header_style="bold")
+    for column in ("project", "remote", "visibility", "copies"):
+        table.add_column(column)
+    for p, r in rows:
+        vis = r.get("visibility") or "not checked"
+        owner = f"[bold]{escape(r['account'])}[/]" if r["mine"] else f"[dim]{escape(r['account'])}[/]"
+        extra = " archived" if r.get("archived") else ""
+        extra += " fork" if r.get("fork") else ""
+        table.add_row(p.id, f"{owner}/{escape(r['repo'])}", f"[{VIS_STYLE.get(vis, 'white')}]{vis}[/]{extra}",
+                      "; ".join(copy_label(c) for c in r["copies"]))
+    out.print(table)
+    accounts = sorted({a for s in snaps.values() for a in s.get("accounts") or []} | {a.lower() for a in cfg.accounts})
+    out.print(f"[dim]Your accounts: {', '.join(accounts) or 'none (sign in with gh, or delta config account host/owner)'}[/]")
+
+
 @app.command()
 def report(
     output: str | None = typer.Option(None, "--out", "-o", help="Where to write the HTML file."),
@@ -476,6 +531,19 @@ def config_peer(spec: str, remove: bool = typer.Option(False, "--remove")) -> No
         cfg.peers.append(spec)
     config_mod.save(cfg)
     out.print(f"Peers: {', '.join(cfg.peers) or 'none'}")
+
+
+@config_app.command("account")
+def config_account(account: str, remove: bool = typer.Option(False, "--remove")) -> None:
+    """Mark an owner as yours (host/owner, e.g. github.com/purpledogg-89). gh sign-ins count already."""
+    cfg = _cfg()
+    account = account.strip().strip("/").lower()
+    if account.count("/") != 1:
+        _fail("Use host/owner, e.g. github.com/purpledogg-89")
+    cfg.accounts = [a for a in cfg.accounts if a.lower() != account] + ([] if remove else [account])
+    config_mod.save(cfg)
+    scan_and_save(cfg)
+    out.print(f"Accounts declared here: {', '.join(cfg.accounts) or 'none'}")
 
 
 @config_app.command("add")

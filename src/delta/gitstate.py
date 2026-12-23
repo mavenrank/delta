@@ -37,7 +37,8 @@ def remote_key(url: str) -> str | None:
     if not match:
         return None
     host, path = match.group(1).lower(), match.group(2).strip("/").lower().removesuffix(".git")
-    host = next((real for prefix, real in _HOSTS.items() if host.startswith(prefix)), host)
+    if "." not in host:  # an ssh alias such as github-fleet; real hostnames (gitlab.futo.org) stay
+        host = next((real for prefix, real in _HOSTS.items() if host.startswith(prefix)), host)
     return f"{host}/{path}"
 
 

@@ -33,6 +33,7 @@ class Config:
     private_folders: list[str] = field(default_factory=list)
     repos_only: list[str] = field(default_factory=list)  # scan folders where plain subfolders are not projects
     peers: list[str] = field(default_factory=list)
+    accounts: list[str] = field(default_factory=list)  # host/owner that are yours, beyond gh sign-ins
     editor: str = "code"
     stale_days: int = 90
     t3_state: str = ""

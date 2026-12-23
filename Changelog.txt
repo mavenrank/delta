@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
+### Added
+- **Accounts and remotes.** Each remote shows its owner account, whether it is yours, whether it is public or private, whether it is archived or a fork, and how every machine's copy stands against it: to push, to pull, in sync, not tracked, or branches that exist only on that machine.
+  - Accounts come from each machine's `gh` sign-ins (read locally) plus a new `accounts` config list. They are shared through snapshots.
+  - `delta remotes --check` and the app's button ask GitHub, Codeberg and GitLab using your `gh` tokens. When the API can't see a repo, `git ls-remote` through your SSH keys confirms it is private or shows it as unreachable. The app also checks once a day. Scans never touch the network.
+  - The app gains a Remote column, an Accounts section in the sidebar (each account, others' repos, no remote, private, public, remote missing) and a Remotes tab per project.
+  - Other commands: `delta remotes` (with `--mine`, `--account`, `--visibility`, `--json`) and `delta config account host/owner`.
+- New flag `no remote` for Git projects that exist only on a machine. It does not count toward "Needs attention".
+
+### Fixed
+- `gitlab.futo.org` (and any real hostname starting with "github", "gitlab" or "codeberg") was treated as gitlab.com. Only SSH aliases such as `github-fleet` are mapped now.
+- Tests no longer read the real `gh` sign-ins.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

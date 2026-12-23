@@ -1,6 +1,6 @@
 [project]
 name = "delta"
-version = "0.10.0"
+version = "0.11.0"
 description = "Every project, on every machine: a lean local project manager"
 readme = "README.md"
 requires-python = ">=3.12"

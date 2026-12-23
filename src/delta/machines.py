@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from delta.config import Config
+from delta.gitstate import remote_key
 from delta.projects import Catalogue, Project, build
 
 
@@ -51,7 +52,11 @@ def save(cfg: Config, snap: dict, catalogue: Catalogue) -> None:
             checkout["private"] = True
     _write(local_path(cfg), snap)
     shared_threads = _private_free_threads(projects, snap.get("threads", []))
-    shared = {**snap, "checkouts": [c for c in snap["checkouts"] if not c.get("private")], "threads": shared_threads}
+    public = [c for c in snap["checkouts"] if not c.get("private")]
+    private_keys = {k for c in snap["checkouts"] if c.get("private") for u in (c.get("remotes") or {}).values()
+                    if (k := remote_key(u))} - {k for c in public for u in (c.get("remotes") or {}).values() if (k := remote_key(u))}
+    info = {k: v for k, v in (snap.get("remote_info") or {}).items() if k not in private_keys}
+    shared = {**snap, "checkouts": public, "threads": shared_threads, "remote_info": info}
     _write(shared_path(cfg), shared)
 
 
@@ -65,12 +70,25 @@ def scan_and_save(cfg: Config) -> dict:
     from delta.scan import scan
 
     snap = scan(cfg)
+    snap["remote_info"] = (_read(local_path(cfg)) or {}).get("remote_info") or {}
     save(cfg, snap, Catalogue.load(cfg.data))
     return snap
+
+
+def check_remotes(cfg: Config, keys: list[str] | None = None) -> dict[str, dict]:
+    """Ask the forges about remotes (network) and keep the answers in this machine's snapshot."""
+    from delta.remotes import check
+
+    snaps = load_all(cfg)
+    results = check(cfg, snaps, keys)
+    own = snaps.get(cfg.machine_name) or scan_and_save(cfg)
+    own["remote_info"] = {**(own.get("remote_info") or {}), **results}
+    save(cfg, own, Catalogue.load(cfg.data))
+    return results
 
 
 def load_projects(cfg: Config) -> tuple[Catalogue, list[Project], dict[str, dict]]:
     catalogue = Catalogue.load(cfg.data)
     snaps = load_all(cfg)
-    return catalogue, build(catalogue, snaps), snaps
+    return catalogue, build(catalogue, snaps, cfg.accounts), snaps
 

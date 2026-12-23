@@ -73,7 +73,7 @@ const stale=p=>p.checkouts.length&&p.last_activity<Date.now()/1e3-D.staleDays*86
 function visible(p){const q=$("#q").value.toLowerCase(),m=$("#machine").value,s=state.status;
  if(s==="open"&&HIDDEN.includes(p.status))return false; if(s==="hidden"&&!HIDDEN.includes(p.status))return false;
  if(!["open","hidden","all"].includes(s)&&p.status!==s)return false; if(m&&!p.machines.includes(m))return false;
- if(state.attn&&!p.flags.some(f=>f!=="stash"))return false;
+ if(state.attn&&!p.flags.some(f=>f!=="stash"&&f!=="no remote"))return false;
  return!q||[p.id,p.name,p.description,p.tags.join(" "),p.keys.join(" "),...p.checkouts.map(c=>c.path)].join(" ").toLowerCase().includes(q)}
 function draw(){const k=state.sort,ps=D.projects.filter(visible).sort((a,b)=>{const x=k==="threads"?a.threads.length:k==="machines"?a.machines.length:a[k],y=k==="threads"?b.threads.length:k==="machines"?b.machines.length:b[k];return(x>y?1:x<y?-1:0)*state.dir});
  $("#rows").innerHTML=ps.map(p=>`<tr data-id="${esc(p.id)}"><td class="name">${esc(p.name)}${p.private?' <span class="chip">private</span>':""}<div class="muted">${esc(p.description)}</div></td>

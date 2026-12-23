@@ -12,9 +12,11 @@ from pathlib import Path
 import yaml
 
 from delta.gitstate import remote_key, unpushed
+from delta.remotes import describe, merge_info
 
 STATUSES = ("idea", "active", "paused", "done", "deprecated", "archived")
 HIDDEN = ("done", "deprecated", "archived")
+QUIET_FLAGS = {"stash", "no remote"}  # shown, but not "needs attention"
 
 
 @dataclass
@@ -94,6 +96,7 @@ class Project:
     checkouts: list[tuple[str, dict]] = field(default_factory=list)
     threads: list[dict] = field(default_factory=list)
     keys: list[str] = field(default_factory=list)
+    remotes: list[dict] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -132,9 +135,14 @@ class Project:
             out.append("stash")
         if any(c.get("error") for c in cs):
             out.append("error")
+        if any(c.get("git") for c in cs) and not any(r["kind"] != "machine" for r in self.remotes):
+            out.append("no remote")
         if len({(c.get("branch"), c.get("head")) for c in cs if c.get("git") and c.get("head")}) > 1:
             out.append("desync")
         return out
+
+    def needs_attention(self) -> bool:
+        return bool(set(self.flags()) - QUIET_FLAGS)
 
     def is_stale(self, days: int) -> bool:
         return bool(self.checkouts) and self.last_activity < time.time() - days * 86400
@@ -145,7 +153,7 @@ class Project:
             "id": self.id, "name": self.name, "status": self.status, "private": self.private,
             "description": e.description if e else "", "tags": e.tags if e else [],
             "successor": e.successor if e else "", "notes": e.notes if e else "",
-            "links": e.links if e else [], "keys": self.keys, "machines": self.machines,
+            "links": e.links if e else [], "keys": self.keys, "machines": self.machines, "remotes": self.remotes,
             "last_activity": self.last_activity, "flags": self.flags(),
             "checkouts": [{"machine": m, **c} for m, c in self.checkouts], "threads": self.threads,
         }
@@ -198,7 +206,7 @@ class _Union:
             self.parent[self.find(other)] = self.find(keys[0])
 
 
-def build(catalogue: Catalogue, machines: dict[str, dict]) -> list[Project]:
+def build(catalogue: Catalogue, machines: dict[str, dict], accounts: list[str] = ()) -> list[Project]:
     """Group checkouts sharing a remote (or, without remotes, a folder name) into projects."""
     uf = _Union()
     rows: list[tuple[str, dict, list[str]]] = []
@@ -228,6 +236,10 @@ def build(catalogue: Catalogue, machines: dict[str, dict]) -> list[Project]:
             project.id = _free_id(project, taken)
             taken.add(project.id)
         project.checkouts.sort(key=lambda mc: -(mc[1].get("last_commit") or 0))
+    info = merge_info(machines)
+    mine = {a.lower() for a in accounts} | {a for s in machines.values() for a in s.get("accounts") or []}
+    for project in groups.values():
+        project.remotes = describe(project.checkouts, info, mine)
 
     by_path = {(m, os.path.normcase(os.path.abspath(c["path"]))): p for p in groups.values() for m, c in p.checkouts}
     by_t3 = {t.lower(): p for p in groups.values() if p.entry for t in p.entry.t3_projects}

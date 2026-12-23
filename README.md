@@ -7,6 +7,7 @@ Every project, on every machine. Delta answers:
 - What is dirty, unpushed, behind, stashed, or only on a remote?
 - Which projects are active, paused, deprecated or archived, and what replaced them?
 - Which T3 Code threads worked on each project?
+- Which account owns each remote, is it public or private, does it still exist, and is every copy pushed?
 
 It is a small Python CLI with a terminal UI and a generated HTML dashboard. It uses native Git and
 reads only, apart from the explicit `fetch`, `pull` (Git) and `sync` (SSH to your own peers) commands.
@@ -81,6 +82,20 @@ Every T3 Code project folder is scanned too, even outside `scan_folders` (`~/.t3
 That way a T3 project you opened on two laptops shows as one project, with the threads from both.
 Scratch chats (`~/.t3/scratch`) and a T3 project opened on your home folder are not projects.
 
+## Accounts and remotes
+
+```sh
+delta remotes                          # every remote: owner, visibility, each copy's push state
+delta remotes --check                  # ask GitHub/Codeberg/GitLab first (network; uses your gh sign-ins)
+delta remotes --mine -v private        # filters: --account mavenrank, --visibility unreachable, --json
+delta config account github.com/purpledogg-89   # an account of yours that gh isn't signed in to
+```
+
+Accounts `gh` is signed in to on any machine count as yours automatically. A check that the API
+can't answer falls back to `git ls-remote` with your SSH keys and aliases. So deploy-key repos show
+as private, and deleted or renamed ones show as "unreachable". The app checks once a day while open,
+or whenever you press the button next to Accounts.
+
 ## Private
 
 `delta set <project> --private` or `delta config add <folder> --private`. Private checkouts and
@@ -106,6 +121,7 @@ data_dir: ~/delta-data
 machine: fjora            # defaults to the hostname
 editor: code
 stale_days: 90
+accounts: []              # host/owner that are yours beyond gh sign-ins, e.g. github.com/purpledogg-89
 t3_state: ""              # defaults to ~/.t3/userdata/statev2.sqlite
 t3_environment: ""        # T3 environment id, enables t3-thread:// links
 ```

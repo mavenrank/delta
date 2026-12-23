@@ -61,7 +61,7 @@ class DeltaApp(App):
         q = self.query_one("#filter", Input).value.lower()
         return [p for p in self.projects
                 if (self.hidden or p.status not in HIDDEN)
-                and (not self.attention or set(p.flags()) - {"stash"})
+                and (not self.attention or p.needs_attention())
                 and (not q or q in " ".join([p.id, p.name.lower(), p.status, *(p.entry.tags if p.entry else []),
                                              *(c["path"].lower() for _, c in p.checkouts)]))]
 

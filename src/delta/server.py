@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 from delta import __version__
 from delta import config as config_mod
 from delta.gitstate import GitError, git
-from delta.machines import load_projects, local_path, scan_and_save
+from delta.machines import check_remotes, load_projects, local_path, scan_and_save
 from delta.projects import (
     HIDDEN,
     STATUSES,
@@ -39,7 +39,8 @@ from delta.projects import (
 )
 
 PORT = 8765
-JOB_KINDS = ("scan", "sync", "fetch", "pull")
+JOB_KINDS = ("scan", "sync", "fetch", "pull", "remotes")
+REMOTE_CHECK_EVERY = 24 * 3600  # the app re-checks remotes (visibility, existence) once a day
 
 
 class Hub:
@@ -123,6 +124,16 @@ class Hub:
                 results = peers.sync(cfg, rescan_peers=True)
             peers.log(cfg, results)
             return lines + [f"{peer}: {outcome}" for peer, outcome in results]
+        if job["kind"] == "remotes":
+            keys = None
+            if job["projects"]:
+                _, projects, _ = load_projects(cfg)
+                keys = [r["key"] for p in projects if p.id in job["projects"] for r in p.remotes]
+            results = check_remotes(cfg, keys)
+            counts: dict[str, int] = {}
+            for info in results.values():
+                counts[info.get("visibility", "unknown")] = counts.get(info.get("visibility", "unknown"), 0) + 1
+            return [f"checked {len(results)} remotes: " + ", ".join(f"{n} {v}" for v, n in sorted(counts.items()))]
         from delta.actions import run
 
         _, projects, _ = load_projects(cfg)
@@ -146,6 +157,8 @@ class Hub:
                 last_sig = sig
             if self.sync_every and self._sync_due(cfg, opening=time.time() - started < 10):
                 self.submit("sync", label="auto sync")
+            if self.sync_every and self._remotes_due(cfg):
+                self.submit("remotes", label="daily remote check")
             idle = self.clients == 0 and time.time() - self.last_seen > self.idle_exit
             working = any(j["state"] in ("queued", "running") for j in self.jobs)
             if self.idle_exit and idle and not working:
@@ -162,6 +175,36 @@ class Hub:
         age = time.time() - snapshot.stat().st_mtime if snapshot.exists() else float("inf")
         return age > (120 if opening else self.sync_every * 60)
 
+    def _remotes_due(self, cfg: config_mod.Config) -> bool:
+        if any(j["kind"] == "remotes" for j in self.jobs):
+            return False  # at most once per app run unless asked
+        try:
+            snap = json.loads(local_path(cfg).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        if not any(c.get("remotes") for c in snap.get("checkouts", [])):
+            return False
+        newest = max((i.get("checked_at", "") for i in (snap.get("remote_info") or {}).values()), default="")
+        try:
+            age = time.time() - datetime.fromisoformat(newest).timestamp()
+        except ValueError:
+            age = float("inf")
+        return age > REMOTE_CHECK_EVERY
+
+    def account(self, body: dict) -> dict:
+        """Mark an owner (host/owner) as one of your accounts, or unmark it. Stored in this machine's
+        config; every machine learns it from this machine's snapshot."""
+        account = str(body.get("account", "")).strip().strip("/").lower()
+        if account.count("/") < 1 or " " in account:
+            raise ValueError("account must look like github.com/owner")
+        cfg = config_mod.load()
+        mine = [a for a in cfg.accounts if a.lower() != account]
+        cfg.accounts = mine + [account] if body.get("mine", True) else mine
+        config_mod.save(cfg)
+        scan_and_save(self.cfg())
+        self.data_changed()
+        return {"accounts": cfg.accounts}
+
     # ---- read model ---------------------------------------------------------------------------
     def state(self, since: int = 0) -> dict:
         """Everything the window shows. Projects are omitted when the caller already has this data version."""
@@ -172,7 +215,9 @@ class Hub:
             self._state = (version, 0, {
                 "machine": cfg.machine_name, "peers": cfg.peers, "staleDays": cfg.stale_days,
                 "machines": {m: {"taken_at": s.get("taken_at", ""), "os": s.get("os", ""), "delta": s.get("delta", ""),
-                                 "checkouts": len(s.get("checkouts", []))} for m, s in snaps.items()},
+                                 "checkouts": len(s.get("checkouts", [])), "accounts": s.get("accounts") or []}
+                             for m, s in snaps.items()},
+                "accounts": sorted({a.lower() for a in cfg.accounts} | {a for s in snaps.values() for a in s.get("accounts") or []}),
                 "projects": [p.summary() for p in projects],
             })
         data = dict(self._state[2])
@@ -338,6 +383,8 @@ def make_handler(hub: Hub, port: int) -> type[BaseHTTPRequestHandler]:
                     self._json(hub.submit(body["kind"], body.get("projects"), body.get("label", "")))
                 elif self.path == "/api/project":
                     self._json(hub.edit(body))
+                elif self.path == "/api/account":
+                    self._json(hub.account(body))
                 elif self.path == "/api/open":
                     hub.open_path(body.get("path", ""), body.get("how", "folder"))
                     self._json({"ok": True})
