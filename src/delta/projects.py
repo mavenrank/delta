@@ -17,6 +17,7 @@ from delta.remotes import describe, merge_info
 STATUSES = ("idea", "active", "paused", "done", "deprecated", "archived")
 HIDDEN = ("done", "deprecated", "archived")
 QUIET_FLAGS = {"stash", "no remote"}  # shown, but not "needs attention"
+AT_RISK_HOURS = 24  # uncommitted/unpushed work older than this is "at risk": it exists on one machine only
 
 
 @dataclass
@@ -35,6 +36,7 @@ class Entry:
     t3_projects: list[str] = field(default_factory=list)
     created: str = field(default_factory=lambda: date.today().isoformat())
     updated: str = ""
+    stamps: dict[str, str] = field(default_factory=dict)  # field -> when it was last edited (UTC ISO)
 
     def touch(self) -> None:
         """Mark as edited now; sync keeps the newest edit of each entry."""
@@ -42,7 +44,34 @@ class Entry:
         self.updated = datetime.now(UTC).isoformat(timespec="seconds")
 
     def to_yaml(self) -> dict:
-        return {k: v for k, v in asdict(self).items() if v not in ("", [], False) or k in ("id", "status")}
+        return {k: v for k, v in asdict(self).items() if v not in ("", [], False, {}) or k in ("id", "status")}
+
+    def stamp(self, name: str) -> str:
+        """When this field was last edited. Entries from before per-field stamps count every field as
+        edited at `updated`; in a stamped entry, a field without a stamp predates stamping."""
+        return self.stamps.get(name) or ("" if self.stamps else self.updated)
+
+
+# Fields that sync merges one by one: the newest edit of each field wins, and notes keep both sides' lines.
+EDITABLE = ("name", "status", "description", "tags", "private", "remotes", "folders", "successor", "notes",
+            "links", "t3_projects")
+
+
+def _now() -> str:
+    from datetime import UTC, datetime
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def merge_notes(mine: str, theirs: str, theirs_wins: bool) -> str:
+    """Never drop a note line: keep the superset, else the newer text plus the other side's missing lines."""
+    a, b = mine.splitlines(), theirs.splitlines()
+    if set(b) <= set(a):
+        return mine
+    if set(a) <= set(b):
+        return theirs
+    winner, loser = (b, a) if theirs_wins else (a, b)
+    seen = set(winner)
+    return "\n".join(winner + [line for line in loser if line not in seen])
 
 
 class Catalogue:
@@ -55,9 +84,29 @@ class Catalogue:
         raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
         fields = Entry.__dataclass_fields__
         entries = [Entry(**{k: v for k, v in item.items() if k in fields}) for item in raw.get("projects") or []]
-        return cls(path, entries)
+        catalogue = cls(path, entries)
+        catalogue._remember()
+        return catalogue
+
+    def _remember(self) -> None:
+        self._loaded = {e.id: ({f: getattr(e, f) for f in EDITABLE}, dict(e.stamps)) for e in self.entries}
+
+    def _stamp_edits(self) -> None:
+        """Stamp fields edited here since load (a merge brings its own stamps, so those aren't restamped)."""
+        now = None
+        for e in self.entries:
+            values, stamps = getattr(self, "_loaded", {}).get(e.id, (None, None))
+            if values is None:
+                continue
+            for f in EDITABLE:
+                if getattr(e, f) != values[f] and e.stamps.get(f) == stamps.get(f):
+                    now = now or _now()
+                    e.stamps[f] = now
+                    e.updated = max(e.updated, now)
 
     def save(self) -> None:
+        self._stamp_edits()
+        self._remember()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".yaml.tmp")
         body = {"projects": [e.to_yaml() for e in sorted(self.entries, key=lambda e: e.id)]}
@@ -65,16 +114,30 @@ class Catalogue:
         os.replace(tmp, self.path)
 
     def merge(self, other: Catalogue) -> int:
-        """Take entries from other that are new here or edited more recently. Returns the count taken."""
-        mine, taken = {e.id: e for e in self.entries}, 0
+        """Fold in another copy field by field: the newest edit of each field wins, notes keep every line.
+        The result doesn't depend on merge order. Returns how many entries changed here."""
+        mine, changed = {e.id: e for e in self.entries}, 0
         for theirs in other.entries:
             here = mine.get(theirs.id)
-            if here is None or theirs.updated > here.updated:
-                if here is not None:
-                    self.entries.remove(here)
+            if here is None:
                 self.entries.append(theirs)
-                taken += 1
-        return taken
+                changed += 1
+                continue
+            before = (here.to_yaml(), here.updated)
+            for f in EDITABLE:
+                hv, tv = getattr(here, f), getattr(theirs, f)
+                hs, ts = here.stamp(f), theirs.stamp(f)
+                theirs_wins = (ts, repr(tv)) > (hs, repr(hv))
+                if f == "notes" and hv != tv:
+                    here.notes = merge_notes(hv, tv, theirs_wins)
+                elif theirs_wins and hv != tv:
+                    setattr(here, f, tv)
+                if ts > hs:
+                    here.stamps[f] = ts
+            here.updated = max(here.updated, theirs.updated)
+            if (here.to_yaml(), here.updated) != before:
+                changed += 1
+        return changed
 
     def get(self, project_id: str) -> Entry | None:
         return next((e for e in self.entries if e.id == project_id), None)
@@ -141,6 +204,11 @@ class Project:
             out.append("desync")
         return out
 
+    def at_risk(self, hours: int = AT_RISK_HOURS) -> list[tuple[str, dict]]:
+        """Copies whose uncommitted or unpushed work has sat for more than `hours` (it exists only there)."""
+        limit = time.time() - hours * 3600
+        return [(m, c) for m, c in self.checkouts if c.get("risk_since") and iso_epoch(c["risk_since"]) < limit]
+
     def needs_attention(self) -> bool:
         return bool(set(self.flags()) - QUIET_FLAGS)
 
@@ -155,6 +223,7 @@ class Project:
             "successor": e.successor if e else "", "notes": e.notes if e else "",
             "links": e.links if e else [], "keys": self.keys, "machines": self.machines, "remotes": self.remotes,
             "last_activity": self.last_activity, "flags": self.flags(),
+            "at_risk": [{"machine": m, "path": c["path"], "since": c["risk_since"]} for m, c in self.at_risk()],
             "checkouts": [{"machine": m, **c} for m, c in self.checkouts], "threads": self.threads,
         }
 

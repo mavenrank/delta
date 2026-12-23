@@ -36,6 +36,7 @@ ADRs 0001–0006 describe 0.3–0.5.1 and are superseded by
 [ADR 0009: A live local app](adr/0009-live-local-app.md) adds the GUI.
 [ADR 0010: Accounts and remote checks](adr/0010-accounts-and-remote-checks.md) adds ownership, visibility and per-remote push state.
 [ADR 0011: Linking with CCS](adr/0011-ccs-link.md) connects projects to the chat archive.
+[ADR 0012: Sync on activity](adr/0012-sync-on-activity.md) replaces the fixed 30-minute sync.
 
 [ISSUES.md](../ISSUES.md) records observed defects. [REMEDIATION.md](../REMEDIATION.md) checks only
 implemented, verified fixes. [Changelog.txt](../Changelog.txt) and [VERSION.txt](../VERSION.txt) record releases.

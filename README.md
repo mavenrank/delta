@@ -82,6 +82,20 @@ Every T3 Code project folder is scanned too, even outside `scan_folders` (`~/.t3
 That way a T3 project you opened on two laptops shows as one project, with the threads from both.
 Scratch chats (`~/.t3/scratch`) and a T3 project opened on your home folder are not projects.
 
+## Sync on activity
+
+`delta autosync` schedules `delta-gate` every 5 minutes. That run only reads file timestamps (no git,
+no network), and syncs when something changed:
+
+- a commit, branch change, project-list edit or new project folder → once it has been quiet for a minute;
+- editor or T3 activity → at most every 30 minutes;
+- nothing at all → a heartbeat every 6 hours, so other machines can tell "quiet" from "off".
+
+If no peer answers, the app shows "Not shared since …" and every check retries. The app shares
+edits about 10 seconds after you make them and catches up when it opens. Runs never overlap.
+Project-list edits merge field by field, so the same project edited on two laptops keeps both changes.
+`delta ls --at-risk` lists work that has sat uncommitted or unpushed for more than a day.
+
 ## Accounts and remotes
 
 ```sh

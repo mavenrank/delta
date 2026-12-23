@@ -73,7 +73,10 @@ class ScheduleTests(TempHome):
         self.assertEqual(result.exit_code, 0, result.output)
         flat = " ".join(result.output.split())
         self.assertTrue(any(word in flat for word in ("schtasks", "launchctl", "crontab")))
-        self.assertIn("sync --quiet", flat)
+        self.assertTrue("delta-gate" in flat or "sync --if-changed --quiet" in flat, flat)
+        if "schtasks" in flat:
+            self.assertIn("IgnoreNew", flat)  # runs never stack
+            self.assertIn("--headless", flat)  # no console window
 
 
 class SftpCommandTests(unittest.TestCase):

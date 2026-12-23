@@ -74,10 +74,24 @@ def scan_and_save(cfg: Config) -> dict:
     others = [s for m, s in load_all(cfg).items() if m != cfg.machine_name]
     used = {k for s in [*others, snap] for c in s.get("checkouts", []) if not cfg.is_excluded_checkout(c)
             for u in (c.get("remotes") or {}).values() if (k := remote_key(u))}
-    previous = (_read(local_path(cfg)) or {}).get("remote_info") or {}
-    snap["remote_info"] = {k: v for k, v in previous.items() if k in used}
+    old = _read(local_path(cfg)) or {}
+    snap["remote_info"] = {k: v for k, v in (old.get("remote_info") or {}).items() if k in used}
+    mark_risk(snap, old)
     save(cfg, snap, Catalogue.load(cfg.data))
     return snap
+
+
+def mark_risk(snap: dict, old: dict) -> None:
+    """Note when each copy started holding work that exists nowhere else (uncommitted or unpushed)."""
+    from datetime import UTC, datetime
+
+    from delta.gitstate import unpushed
+
+    since = {c["path"]: c.get("risk_since") for c in old.get("checkouts", []) if c.get("risk_since")}
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    for c in snap.get("checkouts", []):
+        if c.get("git") and not c.get("error") and (c.get("changed") or c.get("untracked") or unpushed(c)):
+            c["risk_since"] = since.get(c["path"]) or now
 
 
 def check_remotes(cfg: Config, keys: list[str] | None = None) -> dict[str, dict]:

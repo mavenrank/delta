@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 
 import typer
@@ -55,6 +56,24 @@ def _project(query: str) -> tuple:
         _fail(str(exc))
 
 
+def _pull_if_stale(cfg: config_mod.Config) -> None:
+    """Pull on look: if this machine hasn't synced for a while, refresh in the background (never blocks)."""
+    import subprocess
+
+    from delta import gate
+    if not cfg.peers or not gate.stale(cfg) or os.environ.get("DELTA_NO_PULL"):
+        return
+    kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen([sys.executable, "-m", "delta.gate", "--pull-if-stale"], **kwargs)
+    except OSError:
+        pass
+
+
 def _flags(project: Project) -> str:
     return " ".join(f"[{FLAG_STYLE.get(f, 'white')}]{f}[/]" for f in project.flags())
 
@@ -84,23 +103,28 @@ def scan(quiet: bool = typer.Option(False, "--quiet", "-q")) -> None:
 @app.command()
 def sync(
     skip_scan: bool = typer.Option(False, "--no-scan", help="Sync without rescanning first."),
-    rescan_peers: bool = typer.Option(False, "--rescan-peers", help="Ask SSH peers to rescan themselves first."),
+    if_changed: bool = typer.Option(False, "--if-changed", help="Only if something changed (what the schedule runs)."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Print only failures."),
 ) -> None:
     """Scan, then exchange snapshots and the catalogue with every peer (SSH over Tailscale, or a folder)."""
-    from delta.peers import log as log_results
-    from delta.peers import sync as sync_peers
+    from delta import gate
 
     cfg = _cfg()
-    if not skip_scan:
-        scan(quiet=True)
+    try:
+        reason, results = gate.run(cfg, None if if_changed else "manual", scan=not skip_scan)
+    except gate.Busy:
+        if not quiet:
+            out.print("Another sync is running; this one was skipped.")
+        return
+    if reason is None:
+        if not quiet:
+            out.print("Nothing changed since the last sync.")
+        return
     if not cfg.peers:
         if not quiet:
             out.print("Scanned. No peers configured, so other machines must sync with this one "
                       "(add one with: delta config peer user@host).")
         return
-    results = sync_peers(cfg, rescan_peers=rescan_peers)
-    log_results(cfg, results)
     for peer, outcome in results:
         if not quiet or outcome.startswith("failed"):
             out.print(f"[{'red' if outcome.startswith('failed') else 'green'}]{escape(peer)}[/] {escape(outcome)}")
@@ -110,11 +134,11 @@ def sync(
 
 @app.command()
 def autosync(
-    every: int = typer.Option(30, "--every", help="Minutes between syncs."),
+    every: int = typer.Option(5, "--every", help="Minutes between change checks (a sync runs only after changes)."),
     off: bool = typer.Option(False, "--off", help="Remove the scheduled sync."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be registered."),
 ) -> None:
-    """Schedule `delta sync` with the OS scheduler (Task Scheduler, launchd or cron)."""
+    """Schedule the change check (`delta-gate`) with the OS scheduler (Task Scheduler, launchd or cron)."""
     from delta import schedule
 
     if dry_run:
@@ -129,7 +153,8 @@ def autosync(
         system = schedule.apply(every, off)
     except (RuntimeError, OSError) as exc:
         _fail(str(exc))
-    out.print("Scheduled sync removed." if off else f"Sync scheduled every {every} min ({system}). Log: {_cfg().cache / 'sync.log'}")
+    out.print("Scheduled sync removed." if off else
+              f"Change check every {every} min ({system}); it syncs only after changes. Log: {_cfg().cache / 'sync.log'}")
 
 
 @app.command("projects")
@@ -149,17 +174,20 @@ def list_projects(
     status: str | None = typer.Option(None, "--status", "-s", help="Only this status."),
     machine: str | None = typer.Option(None, "--machine", "-m", help="Only projects on this machine."),
     attention: bool = typer.Option(False, "--attention", "-a", help="Only dirty/unpushed/behind/differing."),
+    at_risk: bool = typer.Option(False, "--at-risk", help="Only work left uncommitted or unpushed for over a day."),
     all_: bool = typer.Option(False, "--all", help="Include done, deprecated and archived."),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """List projects across all machines, most recent first."""
     cfg = _cfg()
+    _pull_if_stale(cfg)
     _, projects, snaps = load_projects(cfg)
     shown = [p for p in projects
              if (all_ or status or p.status not in HIDDEN)
              and (not status or p.status == status)
              and (not machine or machine in p.machines)
-             and (not attention or p.needs_attention())]
+             and (not attention or p.needs_attention())
+             and (not at_risk or p.at_risk())]
     if as_json:
         print(json.dumps([p.summary() for p in shown], indent=1, ensure_ascii=False))
         return

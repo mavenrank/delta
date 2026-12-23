@@ -41,6 +41,7 @@ from delta.projects import (
 PORT = 8765
 JOB_KINDS = ("scan", "sync", "fetch", "pull", "remotes")
 REMOTE_CHECK_EVERY = 24 * 3600  # the app re-checks remotes (visibility, existence) once a day
+EDIT_PUSH_AFTER = 10  # seconds after an edit before it is shared (edits in a burst go out together)
 
 
 class Hub:
@@ -57,6 +58,7 @@ class Hub:
         self.sync_every, self.idle_exit = sync_every, idle_exit
         self.stop = threading.Event()
         self.data_version = 1  # bumps only when projects/snapshots change (jobs alone don't)
+        self.edited_at = 0.0  # last catalogue edit in this window: shared EDIT_PUSH_AFTER seconds later
         self._cfg: tuple[float, config_mod.Config] | None = None
         self._state: tuple[int, int, dict] | None = None
         self._export: tuple[int, bytes, str] | None = None
@@ -80,13 +82,13 @@ class Hub:
             self.changed.notify_all()
 
     # ---- jobs -------------------------------------------------------------------------------
-    def submit(self, kind: str, projects: list[str] | None = None, label: str = "") -> dict:
+    def submit(self, kind: str, projects: list[str] | None = None, label: str = "", reason: str = "") -> dict:
         busy = next((j for j in self.jobs if j["kind"] == kind and j["state"] in ("queued", "running")
                      and j["projects"] == (projects or [])), None)
         if busy:
             return busy  # same request already waiting: don't stack duplicates
         self.job_ids += 1
-        job = {"id": self.job_ids, "kind": kind, "projects": projects or [], "label": label or kind,
+        job = {"id": self.job_ids, "kind": kind, "projects": projects or [], "label": label or kind, "reason": reason,
                "state": "queued", "lines": [], "queued": time.time(), "finished": 0}
         self.jobs.append(job)
         del self.jobs[:-40]
@@ -116,16 +118,16 @@ class Hub:
             snap = scan_and_save(cfg)
             return [f"scanned {len(snap['checkouts'])} checkouts on {cfg.machine_name}"]
         if job["kind"] == "sync":
-            from delta import peers
+            from delta import gate
 
-            snap = scan_and_save(cfg)
-            lines = [f"scanned {len(snap['checkouts'])} checkouts on {cfg.machine_name}"]
+            try:
+                with self.write_lock:
+                    _, results = gate.run(cfg, job.get("reason") or "manual")
+            except gate.Busy:
+                return ["a scheduled sync was already running; it shares the same changes"]
             if not cfg.peers:
-                return [*lines, "no peers configured: other machines sync with this one"]
-            with self.write_lock:
-                results = peers.sync(cfg, rescan_peers=True)
-            peers.log(cfg, results)
-            return lines + [f"{peer}: {outcome}" for peer, outcome in results]
+                return [f"scanned {cfg.machine_name}", "no peers configured: other machines sync with this one"]
+            return [f"{peer}: {outcome}" for peer, outcome in results]
         if job["kind"] == "remotes":
             keys = None
             if job["projects"]:
@@ -148,7 +150,7 @@ class Hub:
     # ---- background loops ---------------------------------------------------------------------
     def watcher(self, server: ThreadingHTTPServer) -> None:
         """Bump the version when files change on disk; queue periodic syncs; exit when idle."""
-        last_sig, started = None, time.time()
+        last_sig, started, opened = None, time.time(), False
         while not self.stop.wait(2):
             cfg = self.cfg()
             files = [cfg.data / "projects.yaml", local_path(cfg), *(cfg.data / "machines").glob("*.json")]
@@ -157,25 +159,35 @@ class Hub:
                 if last_sig is not None:
                     self.data_changed()
                 last_sig = sig
-            if self.sync_every and self._sync_due(cfg, opening=time.time() - started < 10):
-                self.submit("sync", label="auto sync")
+            if self.sync_every and not opened and time.time() - started < 10:
+                opened = True
+                from delta import gate
+                if gate.stale(cfg):  # pull on look
+                    self.submit("sync", label="catch up", reason="look")
+            if self.edited_at and time.time() - self.edited_at >= EDIT_PUSH_AFTER:
+                self.edited_at = 0.0
+                if self.sync_every:
+                    self.submit("sync", label="share edits", reason="edit")
             if self.sync_every and self._remotes_due(cfg):
                 self.submit("remotes", label="daily remote check")
             idle = self.clients == 0 and time.time() - self.last_seen > self.idle_exit
             working = any(j["state"] in ("queued", "running") for j in self.jobs)
             if self.idle_exit and idle and not working:
+                self._final_sync(cfg)
                 self.stop.set()
                 server.shutdown()
 
-    def _sync_due(self, cfg: config_mod.Config, opening: bool) -> bool:
-        """Sync when this machine's snapshot is older than the interval (2 min when the app opens).
-
-        A scheduled `delta sync` refreshes the snapshot too, so the app doesn't duplicate it."""
-        if any(j["kind"] == "sync" and j["state"] in ("queued", "running") for j in self.jobs):
-            return False
-        snapshot = local_path(cfg)
-        age = time.time() - snapshot.stat().st_mtime if snapshot.exists() else float("inf")
-        return age > (120 if opening else self.sync_every * 60)
+    def _final_sync(self, cfg: config_mod.Config) -> None:
+        """Before exiting, share anything not yet shared (an edit, or a sync that reached no peer)."""
+        from delta import gate
+        if not self.sync_every:
+            return
+        try:
+            gate.run(cfg)  # only if something is due
+        except gate.Busy:
+            return
+        except Exception as exc:  # noqa: BLE001 - exiting anyway; the scheduled check retries
+            print(f"final sync failed: {exc}", flush=True)
 
     def _remotes_due(self, cfg: config_mod.Config) -> bool:
         if any(j["kind"] == "remotes" for j in self.jobs):
@@ -225,7 +237,8 @@ class Hub:
         data = dict(self._state[2])
         if since == self._state[0]:
             data.pop("projects")
-        return {**data, "version": self.version, "dataVersion": self._state[0], "app": __version__,
+        from delta import gate
+        return {**data, "version": self.version, "dataVersion": self._state[0], "app": __version__, "sync": gate.summary(cfg),
                 "statuses": STATUSES, "hidden": HIDDEN, "jobs": [dict(j) for j in reversed(self.jobs)]}
 
     def projects_export(self) -> tuple[bytes, str]:
@@ -288,6 +301,7 @@ class Hub:
                 entry.notes = str(body["notes"])
             entry.touch()
             catalogue.save()
+        self.edited_at = time.time()
         self.data_changed()
         return {"id": entry.id}
 
@@ -309,6 +323,7 @@ class Hub:
         entry.touch()
         catalogue.entries.append(entry)
         catalogue.save()
+        self.edited_at = time.time()
         self.data_changed()
         return {"id": pid}
 

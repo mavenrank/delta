@@ -56,6 +56,7 @@ nav{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(
 .job pre{margin:7.5px 0 2px 19px;white-space:pre-wrap;word-break:break-word;font:14.5px/1.5 var(--mono);color:var(--t3)}
 .job .dot{width:7.5px;height:7.5px}.j-running .dot,.j-queued .dot{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}.j-done .dot{background:var(--green)}.j-failed .dot{background:var(--red)}
 @keyframes pulse{50%{opacity:.25}}
+.shared{margin:-14px 0 4px;padding:0 12.5px;font-size:14.5px;color:var(--t3)}.shared .warn{color:var(--amber,#e0a030)}.shared svg{vertical-align:-1px}
 .live{margin-top:auto;display:flex;align-items:center;gap:10px;padding:0 12.5px;font-size:14.5px;color:var(--t3)}
 
 main{min-width:0;container-type:inline-size}
@@ -209,7 +210,8 @@ dialog::backdrop{background:#000b}dialog h3{margin:0 0 5px;font-size:20px;font-w
 <div class="app">
 <nav>
  <div class="brand"><span class="mark">Δ</span>Delta<small id="ver"></small></div>
- <button class="btn sync" id="sync" title="Rescan here, ask peers to rescan, then exchange"><svg class="i"><use href="#i-sync"/></svg><span>Sync all machines</span></button>
+ <button class="btn sync" id="sync" title="Rescan here, then exchange with the hubs (this happens on its own after you work)"><svg class="i"><use href="#i-sync"/></svg><span>Sync all machines</span></button>
+ <div class="shared" id="shared"></div>
  <div class="sec" id="views"></div>
  <div class="sec"><h3>Accounts<small id="checked"></small><button class="btn h3btn" id="checkrem" title="Check remotes: public or private, still there? Asks GitHub/Codeberg/GitLab"><svg class="i sm"><use href="#i-sync"/></svg></button></h3><div id="accounts"></div></div>
  <div class="sec"><h3>Machines</h3><div id="machines"></div></div>
@@ -259,6 +261,7 @@ function toast(msg,bad){const el=document.createElement("div");el.className="toa
 const ATTN=p=>p.flags.some(f=>f!=="stash"&&f!=="no remote");
 const stale=p=>p.checkouts.length&&p.last_activity<now()-S.staleDays*864e2&&(!p.status||p.status==="active");
 const VIEWS=[["open","Open","open",p=>!S.hidden.includes(p.status)],["attention","Needs attention","alert",p=>ATTN(p)&&!S.hidden.includes(p.status)],
+ ["risk","At risk","alert",p=>p.at_risk.length>0],
  ["untriaged","No status","inbox",p=>!p.status],["idea","Ideas","idea",p=>p.status==="idea"],["active","Active","active",p=>p.status==="active"],
  ["paused","Paused","pause",p=>p.status==="paused"],["stale","Gone quiet","moon",p=>stale(p)],["hidden","Done & archived","archive",p=>S.hidden.includes(p.status)],["all","Everything","layers",()=>true]];
 const view=()=>VIEWS.find(v=>v[0]===ui.view)||VIEWS[0];
@@ -291,6 +294,8 @@ function drawNav(){
   <span class="dot ${freshness(i.taken_at)}"></span><span class="meta"><span>${esc(m)}</span><small>${m===S.machine?"This machine · ":""}${ago(iso(i.taken_at))}</small></span></button>`).join("");
  const running=S.jobs.find(j=>j.kind==="sync"&&["queued","running"].includes(j.state)), b=$("#sync");
  b.disabled=!!running;b.querySelector("svg").classList.toggle("spin",!!running);b.querySelector("span").textContent=running?"Syncing…":"Sync all machines";
+ const sy=S.sync||{};$("#shared").innerHTML=sy.unsent?`<span class="warn">${ic("alert","xs")} Not shared since ${esc(new Date(sy.unsent).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}))} · hubs unreachable</span>`
+  :sy.synced_at?`Shared ${ago(iso(sy.synced_at))}`:"Not shared yet";
  $("#jobs").innerHTML=S.jobs.slice(0,6).map(j=>`<div class="job j-${j.state}" data-job="${j.id}"><div class="t"><span class="dot"></span><span>${esc(j.label)}</span>
   <span class="when">${j.state==="running"?"running":j.state==="queued"?"queued":ago(j.finished)}</span></div>${ui.expandedJob===j.id&&j.lines.length?`<pre>${esc(j.lines.join("\n"))}</pre>`:""}</div>`).join("")
   ||`<div class="job muted">Nothing yet</div>`;

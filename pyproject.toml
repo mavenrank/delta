@@ -1,6 +1,6 @@
 [project]
 name = "delta"
-version = "0.12.1"
+version = "0.13.0"
 description = "Every project, on every machine: a lean local project manager"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 delta = "delta.cli:app"
+delta-gate = "delta.gate:main"
 
 [build-system]
 requires = ["hatchling"]

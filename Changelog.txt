@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+### Changed
+- **Sync on activity.** The scheduled job now runs `delta-gate` every 5 minutes instead of a full sync every 30. The check reads file timestamps only (no git, no network; about 0.02 s of CPU). A commit, branch change, project-list edit or new project folder syncs once things have been quiet for a minute. Editor and T3 churn syncs at most every 30 minutes. A heartbeat runs every 6 hours.
+  - If no peer answers, the work is kept as "not shared since …" and retried at every check. The app shows it under the Sync button.
+  - Runs never overlap: there's a lock file, and on Windows the task uses `MultipleInstances IgnoreNew`. The Mac job runs as a low-priority background process.
+  - The app shares an edit about 10 seconds after it's made, catches up when it opens if the data is more than 10 minutes old, and shares anything unsent before it exits. It no longer syncs every 10 minutes while open. `delta ls` also catches up in the background when the data is stale.
+  - Peers are no longer asked to rescan over SSH. Each machine shares its own changes, so only sftp runs on a peer.
+- **Project-list edits merge field by field.** The newest edit of each field wins, and notes keep the lines from both sides, so two laptops editing the same project while offline both keep their changes. The result doesn't depend on merge order.
+
+### Added
+- **At risk:** the app view and `delta ls --at-risk` show work left uncommitted or unpushed for more than a day, which exists on that machine only. Nothing is ever pushed automatically.
+- `delta sync --if-changed`, and the light `delta-gate` command the scheduler runs. `delta autosync` defaults to every 5 minutes.
+
 ## [0.12.1] - 2026-12-23
 
 ### Security
