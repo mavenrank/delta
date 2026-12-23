@@ -32,7 +32,12 @@ $env:SSHD_EXIT = '0'
 # --- data and inputs -------------------------------------------------------------------------
 Set-Content "$T\old\projects.yaml" "projects: []`n"
 Set-Content "$T\old\machines\fjora.json" '{}'
-Copy-Item C:\ProgramData\ssh\sshd_config "$T\ssh\sshd_config"
+# The machine's sshd_config without any managed delta-sync block (it may be set up already).
+$pristine = "$T\sshd_config.pristine"
+$raw = [IO.File]::ReadAllText('C:\ProgramData\ssh\sshd_config')
+$raw = [regex]::Replace($raw, '(?s)\r?\n?# BEGIN delta-sync.*?# END delta-sync\r?\n?', "`r`n").TrimEnd() + "`r`n"
+[IO.File]::WriteAllText($pristine, $raw)
+Copy-Item $pristine "$T\ssh\sshd_config"
 $realPy = "$env:APPDATA\uv\tools\delta\Scripts\python.exe"
 $share = "$T\share"
 $keys = "$T\keys.txt"
@@ -85,6 +90,7 @@ function global:Remove-CimInstance { [CmdletBinding()] param([Parameter(ValueFro
 function global:Register-ScheduledTask { [CmdletBinding()] param($TaskName, $Action, $Principal, [switch]$Force) [void]$global:Calls.Add("Register-ScheduledTask $TaskName as $($Principal.UserId)") }
 function global:Start-ScheduledTask { [CmdletBinding()] param($TaskName) $global:SshdPid++; [void]$global:Calls.Add('sshd restarted') }
 function global:Unregister-ScheduledTask { [CmdletBinding()] param($TaskName, [switch]$Confirm) [void]$global:Calls.Add("Unregister-ScheduledTask $TaskName") }
+function global:net.exe { [void]$global:Calls.Add("net $($args -join ' ')"); $global:LASTEXITCODE = 0 }
 function global:icacls.exe { [void]$global:Calls.Add("icacls $($args -join ' ')"); $global:LASTEXITCODE = 0 }
 function global:robocopy.exe { param($src, $dst, $pattern)
     New-Item -ItemType Directory $dst -Force | Out-Null
@@ -93,7 +99,8 @@ function global:robocopy.exe { param($src, $dst, $pattern)
 function global:secedit.exe {
     $i = [array]::IndexOf($args, '/cfg'); $cfg = $args[$i + 1]
     if ($args[0] -eq '/export') {
-        $lines = @('[Unicode]', 'Unicode=yes', '[Privilege Rights]') + ($global:Rights.Keys | ForEach-Object { "$_ = $($global:Rights[$_])" })
+        # like the real secedit: a resolvable local account is listed by name, not as *SID
+        $lines = @('[Unicode]', 'Unicode=yes', '[Privilege Rights]') + ($global:Rights.Keys | ForEach-Object { "$_ = $(($global:Rights[$_]).Replace('*S-1-5-21-111-222-333-1999', 'delta-sync'))" })
         Set-Content $cfg $lines -Encoding Unicode
     } else {
         foreach ($l in Get-Content $cfg) { if ($l -match '^(Se\w+) = (.*)$') { $global:Rights[$Matches[1]] = $Matches[2] } }
@@ -122,19 +129,24 @@ function Run([string]$Label, [hashtable]$Extra = @{}) {
 $results = [ordered]@{}
 $results['fresh setup'] = Run 'fresh setup (no delta-sync user yet)'
 $results['re-run'] = Run 're-run (idempotent)'
+if (@($global:Calls | Where-Object { $_ -like 'secedit configure*' }).Count) { $results['re-run'] = $false; Write-Host 'FAIL: re-run changed rights' }
+$last = Get-ChildItem "$T\log\setup-*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
+$denied = @(Select-String -Path $last.FullName -Pattern 'Se(Deny\w+)LogonRight\s+denied').Count
+Write-Host "  summary rights lines showing denied: $denied (want 4)"
+if ($denied -ne 4) { $results['re-run'] = $false }
 $results['SkipBatchDeny'] = Run 're-run with -SkipBatchDeny' @{ SkipBatchDeny = $true }
-Copy-Item C:\ProgramData\ssh\sshd_config "$T\ssh\sshd_config" -Force   # block gone, so the run must add it
+Copy-Item $pristine "$T\ssh\sshd_config" -Force   # block gone, so the run must add it
 $env:SSHD_EXIT = '1'
 $results['bad sshd -t'] = -not (Run 'sshd -t fails after edit (expect a clean throw and restored config)' @{})  # block is present already; force a change first
 $env:SSHD_EXIT = '0'
-Write-Host "  config restored after the failed check: $((Get-FileHash "$T\ssh\sshd_config").Hash -eq (Get-FileHash C:\ProgramData\ssh\sshd_config).Hash)"
+Write-Host "  config restored after the failed check: $((Get-FileHash "$T\ssh\sshd_config").Hash -eq (Get-FileHash $pristine).Hash)"
 $results['setup again'] = Run 'setup again after the failure'
 $results['undo'] = Run '-Undo' @{ Undo = $true }
 $results['undo again'] = Run '-Undo again (nothing left)' @{ Undo = $true }
 $results['missing input'] = -not (Run 'missing keys file (expect clean "Missing:")' @{ KeysFile = "$T\nope.txt" })
 
 Write-Host "`n######## transcripts: $(@(Get-ChildItem "$T\log").Count) in $T\log"
-Write-Host "sshd_config identical to the real one after undo: $((Get-FileHash "$T\ssh\sshd_config").Hash -eq (Get-FileHash C:\ProgramData\ssh\sshd_config).Hash)"
+Write-Host "sshd_config identical to the real one after undo: $((Get-FileHash "$T\ssh\sshd_config").Hash -eq (Get-FileHash $pristine).Hash)"
 $results.GetEnumerator() | ForEach-Object { Write-Host ("{0,-16} {1}" -f $_.Key, $(if ($_.Value) { 'PASS' } else { 'FAIL' })) }
 Remove-Item 'HKCU:\Software\DeltaHarness' -Recurse -Force
 $failed = @($results.Values | Where-Object { -not $_ }).Count

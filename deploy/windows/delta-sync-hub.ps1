@@ -18,8 +18,8 @@
      validated `restrict,command="...delta.endpoint..."` lines from -KeysFile.
   5. A managed "Match User delta-sync" block in sshd_config: that file only, public keys only, no TTY,
      no forwarding, no user rc. Then sshd -t, then the SYSTEM-task restart.
-  6. This user's Delta switches data_dir to the share. Backups stay in this user's profile, which
-     delta-sync can't open.
+  6. This user's Delta switches data_dir to the share. Backups stay in this user's profile, with an
+     explicit ACL (SYSTEM, Administrators, this user), which delta-sync can't open.
 
   A transcript goes to <profile>\archival\delta-sync-setup\. -Undo reverses every step except the
   share folder, which is kept and named in the summary.
@@ -135,6 +135,11 @@ function Get-RegistryValue([string]$Path, [string]$Name) {
     try { return Get-ItemPropertyValue -Path $Path -Name $Name -ErrorAction Stop } catch { return $null }
 }
 
+# secedit lists a resolvable local account by name ("delta-sync"), not as *SID, so match every form.
+function Test-Holder([string]$Value, [string]$Sid) {
+    @("*$Sid", $User, "$env:COMPUTERNAME\$User") -contains $Value
+}
+
 function Set-DenyRights([string]$Sid, [bool]$Present) {
     $tmp = Join-Path $env:TEMP "delta-secedit-$stamp"
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
@@ -148,9 +153,9 @@ function Set-DenyRights([string]$Sid, [bool]$Present) {
             $line = $current | Where-Object { $_ -match "^$right\s*=" } | Select-Object -First 1
             $values = @()
             if ($line) { $values = @(($line -split '=', 2)[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
-            $has = $values -contains "*$Sid"
+            $has = [bool]@($values | Where-Object { Test-Holder $_ $Sid }).Count
             if ($want -and -not $has) { $values += "*$Sid" }
-            elseif (-not $want -and $has) { $values = @($values | Where-Object { $_ -ne "*$Sid" }) }
+            elseif (-not $want -and $has) { $values = @($values | Where-Object { -not (Test-Holder $_ $Sid) }) }
             else { continue }
             $changes += "$right = $($values -join ',')"
         }
@@ -173,7 +178,8 @@ function Get-DenyState([string]$Sid) {
         $current = Get-Content "$tmp\c.inf"
         foreach ($right in @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyBatchLogonRight', 'SeDenyServiceLogonRight', 'SeDenyNetworkLogonRight')) {
             $line = $current | Where-Object { $_ -match "^$right\s*=" } | Select-Object -First 1
-            $on = [bool]($line -and $line.Contains("*$Sid"))
+            $on = $false
+            if ($line) { $on = [bool]@(($line -split '=', 2)[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { Test-Holder $_ $Sid }).Count }
             '{0,-36} {1}' -f $right, $(if ($on) { 'denied' } else { 'not denied' })
         }
     } finally {
@@ -318,6 +324,7 @@ if ($Undo) {
         Invoke-Native robocopy.exe @("$Share\machines", "$OldData\machines", '*.json', '/R:1', '/W:1', '/NJH', '/NJS', '/NP') $RobocopyOk
     }
     Invoke-Native $Delta @('config', 'data-dir', '~/.local/share/delta')
+    if (Test-Path -LiteralPath $Backups) { Invoke-Native icacls.exe @($Backups, '/inheritance:e', '/Q'); Done "inheritance back on for $Backups" }
     Done "data_dir: $OldData (the share $Share is kept; delete it by hand if wanted)"
     $sid = Get-UserSid
     if ($sid) {
@@ -353,6 +360,7 @@ if (-not (Get-UserSid)) {
     Done 'created (random password, not shown or stored)'
 } else { Done 'exists' }
 Enable-LocalUser -Name $User
+Invoke-Native net.exe @('user', $User, '/passwordreq:yes')   # New-LocalUser leaves "password not required" set
 foreach ($g in @('Administrators', 'Remote Desktop Users', 'Remote Management Users', 'OpenSSH Users')) {
     if (Get-LocalGroup -Name $g -ErrorAction SilentlyContinue) {
         if (Test-Member $g) { Remove-LocalGroupMember -Group $g -Member $User; Done "removed from $g" }
@@ -378,14 +386,22 @@ if (-not (Test-Path -LiteralPath "$py\python.exe")) {
     Invoke-Native robocopy.exe @($PythonSource, $py, '/E', '/R:1', '/W:1', '/NJH', '/NJS', '/NP', '/NFL', '/NDL') $RobocopyOk
     Done "copied Python from $PythonSource"
 }
-$env:UV_TOOL_DIR = "$Root\tools"; $env:UV_TOOL_BIN_DIR = "$Root\bin"; $env:UV_LINK_MODE = 'copy'
-$env:UV_PYTHON_INSTALL_DIR = "$Root\python"; $env:UV_PYTHON_DOWNLOADS = 'never'
-$install = Invoke-Capture $Uv @('tool', 'install', '--force', '--offline', '--python', "$py\python.exe", $Wheel)
-if ($install.Code -ne 0) {
-    Done 'offline install failed (packages not cached); retrying with the package index'
-    Invoke-Native $Uv @('tool', 'install', '--force', '--python', "$py\python.exe", $Wheel)
+$wanted = ([IO.Path]::GetFileName($Wheel) -split '-')[1]
+$installed = ''
+if (Test-Path -LiteralPath $EndpointPy) { $installed = ((Invoke-Capture $EndpointPy @('-I', '-c', 'import delta; print(delta.__version__)')).Lines -join '').Trim() }
+if ($installed -eq $wanted) {
+    Done "endpoint $installed already installed (not reinstalled, so a sync in progress is not disturbed)"
+} else {
+    $env:UV_TOOL_DIR = "$Root\tools"; $env:UV_TOOL_BIN_DIR = "$Root\bin"; $env:UV_LINK_MODE = 'copy'
+    $env:UV_PYTHON_INSTALL_DIR = "$Root\python"; $env:UV_PYTHON_DOWNLOADS = 'never'
+    $install = Invoke-Capture $Uv @('tool', 'install', '--force', '--offline', '--python', "$py\python.exe", $Wheel)
+    if ($install.Code -ne 0) {
+        Done 'offline install failed (packages not cached); retrying with the package index'
+        Invoke-Native $Uv @('tool', 'install', '--force', '--python', "$py\python.exe", $Wheel)
+    }
+    'UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_LINK_MODE', 'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_DOWNLOADS' | ForEach-Object { Remove-Item "Env:\$_" -ErrorAction SilentlyContinue }
+    Done "installed endpoint $wanted$(if ($installed) { " (was $installed)" })"
 }
-'UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_LINK_MODE', 'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_DOWNLOADS' | ForEach-Object { Remove-Item "Env:\$_" -ErrorAction SilentlyContinue }
 if (-not (Test-Path -LiteralPath $EndpointPy)) { throw "Endpoint interpreter missing: $EndpointPy" }
 Set-TightAcl $Root @("${SYSTEM}:(OI)(CI)F", "${ADMINS}:(OI)(CI)F", "${Owner}:(OI)(CI)F", "${User}:(OI)(CI)RX")
 Done "installed; $User has read/execute only"
@@ -411,7 +427,9 @@ if (-not (Test-Path -LiteralPath "$Share\projects.yaml") -and (Test-Path -Litera
     Done "copied projects.yaml and machines\ from $OldData (left in place as it was)"
 } else { Done 'share already holds the data' }
 Invoke-Native $Delta @('config', 'data-dir', $Share)
-Done "this user's Delta now uses $Share; backups stay in $Backups"
+New-Item -ItemType Directory -Path $Backups -Force | Out-Null
+Set-TightAcl $Backups @("${SYSTEM}:(OI)(CI)F", "${ADMINS}:(OI)(CI)F", "${Owner}:(OI)(CI)F")
+Done "this user's Delta now uses $Share; backups stay in $Backups (SYSTEM, Administrators and $Owner only)"
 
 Show-Summary
 Write-Host ''
