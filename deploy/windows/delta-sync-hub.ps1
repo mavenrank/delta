@@ -7,8 +7,9 @@
   checks what is already in place. It refuses to run over SSH, and it restarts sshd only through a
   one-off SYSTEM scheduled task.
 
-  1. Local user "delta-sync": standard user, random password that is never shown or stored, and
-     local, RDP, batch and service logons denied. Network logon is kept, because SSH key logons use it.
+  1. Local user "delta-sync": standard user, random password that is never shown or stored,
+     local, RDP, batch and service logons denied, and hidden from the sign-in screen. Network logon
+     is kept, because SSH key logons use it.
   2. Endpoint install in C:\ProgramData\delta (its own Python copy plus the Delta wheel).
      delta-sync can read and run it, but not change it.
   3. Share C:\ProgramData\delta-share (owner Full, delta-sync Modify; owners of new files get no extra
@@ -59,6 +60,7 @@ $End        = '# END delta-sync'
 $SYSTEM     = '*S-1-5-18'
 $ADMINS     = '*S-1-5-32-544'
 $OWNERRIGHTS = '*S-1-3-4'
+$UserList   = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
 $DenyRights = @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyServiceLogonRight')
 if (-not $SkipBatchDeny) { $DenyRights += 'SeDenyBatchLogonRight' }
 
@@ -248,6 +250,9 @@ function Show-Summary {
     $u = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
     if ($u) {
         $groups = @(Get-LocalGroup | Where-Object { Test-Member $_.Name } | ForEach-Object { $_.Name })
+        $hidden = $false
+        try { $hidden = (Get-ItemPropertyValue -Path $UserList -Name $User -ErrorAction Stop) -eq 0 } catch { }
+        Done "Hidden    : $(if ($hidden) { 'yes (not on the sign-in screen)' } else { 'no' })"
         Done "Account   : $User  enabled=$($u.Enabled)  password-required=$($u.PasswordRequired)  password-expires=$([bool]$u.PasswordExpires)  groups=$(if ($groups) { $groups -join ',' } else { 'none' })"
         Done 'Rights    :'
         Get-DenyState $u.SID.Value | ForEach-Object { Done "            $_" }
@@ -304,6 +309,10 @@ if ($Undo) {
         Remove-LocalUser -Name $User
         Done "removed $User and its profile"
     }
+    if (Get-ItemProperty -Path $UserList -Name $User -ErrorAction SilentlyContinue) {
+        Remove-ItemProperty -Path $UserList -Name $User
+        Done 'removed the sign-in screen entry'
+    }
     Step 'Endpoint install'
     if (Test-Path -LiteralPath $Root) { Remove-Item -LiteralPath $Root -Recurse -Force; Done "removed $Root" }
     Show-Summary
@@ -331,6 +340,9 @@ foreach ($g in @('Administrators', 'Remote Desktop Users', 'Remote Management Us
         if (Test-Member $g) { Remove-LocalGroupMember -Group $g -Member $User; Done "removed from $g" }
     }
 }
+if (-not (Test-Path -Path $UserList)) { New-Item -Path $UserList -Force | Out-Null }  # never -Force an existing key: it would drop its values
+New-ItemProperty -Path $UserList -Name $User -PropertyType DWord -Value 0 -Force | Out-Null
+Done 'hidden from the sign-in screen'
 $Sid = Get-UserSid
 
 Step '2. Logon rights'
