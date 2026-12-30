@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-30
+
+### Changed
+- **A sync looks for changes only.** Before, every sync ran `git status` and `git for-each-ref` in every checkout and walked the scan folders. On Fjora that meant 196 Git processes, 11,202 folders listed, about 6–7 CPU-seconds and 190 MB read plus 169 MB written per sync, every 30 minutes while T3 or an editor was in use. Now:
+  - Git runs only in checkouts whose Git files changed. Each checkout's watch list is HEAD, index, logs/HEAD, ORIG_HEAD, packed-refs, config, FETCH_HEAD, the stash and the ref folders. A check stats them and never reads them. A checkout whose files are unchanged keeps its last result, errors included.
+  - The scan folders are walked only when a scan folder, or a folder of projects inside one, changed (a clone, a move or a delete).
+  - When nothing in the snapshot changed, it is kept as it was, `taken_at` included, and isn't even rewritten, so peers have nothing to pull. A heartbeat or `delta sync` still refreshes it.
+  - Once every 6 hours (`FULL_EVERY`) a sync inspects everything. This picks up uncommitted edits that Git's own files don't show yet. `delta scan` and the app's Scan are always full.
+- **Exchanges carry only changes.** A peer that knows its hub runs 0.15 sends `have` (the snapshot stamps it holds) and `catalogue_sig` (a signature of its entries). It leaves out what the hub already had at the last exchange, and the catalogue when its entries are the same. The hub replies with only what the peer lacks. 0.14 peers and hubs keep the old full exchange: a 0.15 peer sends the new fields only after a hub has said it is 0.15, and a 0.15 hub adds them only for peers that send them.
+
+### Added
+- **Scheduled runs stay out of the way** (`delta.quiet`, the same rules as CCS).
+  - `delta-gate` and `delta sync --if-changed` run in Windows background mode (very low I/O and memory priority) with below-normal CPU priority, EcoQoS, and a 10 % hard CPU cap through a job object. The Git and SSH processes they start inherit all of these except EcoQoS. On macOS they run at nice 10 with throttled disk I/O, and the launchd job adds `Nice 10` to ProcessType Background and LowPriorityIO.
+  - A due sync waits while a game is in front (exclusive full-screen 3D, a full-screen window from a game store's folder, or a full-screen window keeping the GPU's 3D engine at 30 % or more). It also waits while CPU or GPU is above 50 %, or the battery is below 20 % and not charging.
+  - A full-screen browser, video or document never makes it wait, and neither does running on battery. It never waits more than 15 minutes; then it runs anyway and the log says why.
+  - The check (about one second, 0.1 CPU-seconds) runs only when a sync is due. Syncs someone asked for (`delta sync`, the app) never wait.
+  - Thresholds: `DELTA_BUSY_CPU`, `DELTA_BUSY_GPU`, `DELTA_BUSY_GAME_GPU`, `DELTA_BUSY_BATTERY`. `DELTA_NEVER_PAUSE=1` turns the waiting off.
+- The sync log says what each sync looked at, for example `[activity; inspected 1, snapshot unchanged]` or `[heartbeat; full scan]`.
+
 ## [0.14.0] - 2026-12-24
 
 ### Security

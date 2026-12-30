@@ -9,8 +9,15 @@ no network) whether anything worth sharing happened since the last sync:
 - a heartbeat every 6 hours, so other machines can tell "quiet" from "off";
 - a sync that reached no peer is retried at every check ("unsent since ...").
 
-A lock file makes overlapping runs exit at once. This module imports only what the check needs, so a
-check costs a few hundredths of a second; the sync itself loads the rest.
+A sync then looks for changes only: it runs Git only in checkouts whose Git files changed, walks the
+scan folders only when one of them (or a project folder in them) changed, keeps the snapshot as it is
+when nothing in it changed, and exchanges only what the hub lacks. Every FULL_EVERY it inspects
+everything once (uncommitted edits that Git's files don't show yet are picked up then).
+
+A scheduled check runs at low priority (delta.quiet) and puts a due sync off while a game runs or the
+machine is busy, for at most 15 minutes. A lock file makes overlapping runs exit at once. This module
+imports only what the check needs, so a check costs a few hundredths of a second; the sync itself
+loads the rest.
 """
 from __future__ import annotations
 
@@ -30,6 +37,8 @@ HEARTBEAT = 6 * 3600
 STALE_LOOK = 10 * 60  # "pull on look": data older than this is refreshed when someone looks
 LOCK_STALE = 15 * 60
 STRONG_GIT = ("HEAD", "logs/HEAD", "packed-refs", "refs/heads")
+FULL_EVERY = 6 * 3600  # a full inspection at least this often
+FORCED = ("manual", "look", "edit")  # someone asked: never put off
 
 
 def _mtime(path: Path | str) -> float:
@@ -131,26 +140,67 @@ class Lock:
         self.path.unlink(missing_ok=True)
 
 
-def run(cfg: config_mod.Config, reason: str | None = None, scan: bool = True) -> tuple[str | None, list]:
-    """Sync if due (or always, when a reason is given). Returns (reason or None, [(peer, outcome)])."""
+def deferred_path(cfg: config_mod.Config) -> Path:
+    return cfg.cache / "gate-deferred.json"
+
+
+def _put_off(cfg: config_mod.Config, reason: str, busy, now: float) -> bool:
+    """True when a due sync should wait (the machine is busy), at most MAX_DEFER in a row."""
+    from delta import quiet
+
+    path = deferred_path(cfg)
+    why = busy()
+    if why is None:
+        path.unlink(missing_ok=True)
+        return False
+    since = _read(path).get("since") or now
+    if now - since >= quiet.MAX_DEFER:
+        from delta import peers
+
+        peers.log(cfg, [("gate", f"[{reason}] running anyway after {int((now - since) // 60)} min put off ({why})")])
+        path.unlink(missing_ok=True)
+        return False
+    if not path.exists():
+        from delta import peers
+
+        peers.log(cfg, [("gate", f"[{reason}] put off: {why}")])
+    path.write_text(json.dumps({"since": since, "why": why, "reason": reason}), encoding="utf-8")
+    return True
+
+
+def run(cfg: config_mod.Config, reason: str | None = None, scan: bool = True,
+        busy=None) -> tuple[str | None, list]:
+    """Sync if due (or always, when a reason is given). Returns (reason or None, [(peer, outcome)]).
+
+    busy: a callable saying why the machine is busy (delta.quiet.busy); a due sync then waits."""
     with Lock(cfg):
         state, now = load_state(cfg), time.time()
         strong, weak = signals(cfg)
         reason = reason or due(state, strong, weak, now)
         if reason is None:
             return None, []
+        rescan = scan and reason not in ("catalogue", "retry")  # the others only talk to the hub: one ssh call
+        if busy is not None and rescan and reason not in FORCED and _put_off(cfg, reason, busy, now):
+            return None, []
         from delta import peers
-        from delta.machines import scan_and_save
+        from delta.machines import last_scan, scan_and_save
 
-        if scan and reason not in ("catalogue", "retry"):
-            scan_and_save(cfg)
+        full = reason in ("first", "heartbeat") or now - state.get("full_at", 0) >= FULL_EVERY
+        scanned = ""
+        if rescan:
+            scan_and_save(cfg, quick=not full, bump=full or reason == "manual")
+            scanned = ("full scan" if full else f"inspected {last_scan.get('inspected', 0)}"
+                       + (", walked" if last_scan.get("walked") else "")
+                       + (", snapshot unchanged" if last_scan.get("kept") else ""))
         results = peers.sync(cfg) if cfg.peers else []
-        peers.log(cfg, [(peer, f"[{reason}] {outcome}") for peer, outcome in results])
+        tag = f"[{reason}{'; ' + scanned if scanned else ''}]"
+        peers.log(cfg, [(peer, f"{tag} {outcome}") for peer, outcome in results] or [("scan", tag)])
         reached = not cfg.peers or any(o.startswith("ok") for _, o in results)
         strong, weak = signals(cfg)  # after the scan and the merge, so our own writes aren't "changes"
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         new = {"strong": strong, "weak": weak, "reason": reason, "checked": stamp,
                "synced_at": now if reached else state.get("synced_at", 0),
+               "full_at": now if full and scanned else state.get("full_at", 0),
                "unsent": None if reached else (state.get("unsent") or stamp),
                "peers": {peer: outcome for peer, outcome in results}}
         path = state_path(cfg)
@@ -176,12 +226,15 @@ def summary(cfg: config_mod.Config) -> dict:
 def main(argv: list[str] | None = None) -> int:
     """`delta-gate [--pull-if-stale]`: the scheduled check. Quiet; problems go to sync.log."""
     args = sys.argv[1:] if argv is None else argv
+    from delta import quiet
+
+    quiet.lower_priority()
     cfg = config_mod.load()
     reason = "look" if "--pull-if-stale" in args and stale(cfg) else None
     if "--pull-if-stale" in args and reason is None:
         return 0
     try:
-        run(cfg, reason)
+        run(cfg, reason, busy=quiet.busy)
     except Busy:
         return 0
     daily_backup(cfg)

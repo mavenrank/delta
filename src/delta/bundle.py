@@ -3,6 +3,11 @@
 On the wire: base64(gzip(JSON)), one line. The JSON is
     {"schema": 1, "from": "<machine>", "catalogue": "<projects.yaml text>", "machines": {"<name>": {snapshot}}}
 
+Since 0.15 a peer that knows the hub is 0.15 or newer also sends "have" ({machine: taken_at} for every
+snapshot it holds) and "catalogue_sig" (catalogue_signature of its catalogue), and leaves out what the
+hub already has; the hub then answers with only what the peer lacks, plus its own "have" and
+"catalogue_sig". Older peers send neither and get the old answer.
+
 Both sides treat what they receive as hostile: sizes are capped before and after decompression, the
 catalogue is read with a YAML loader that allows only plain data (no tags, no aliases), every catalogue
 field and snapshot is type-checked, machine names must be short slugs, and timestamps may not be in the
@@ -13,6 +18,7 @@ from __future__ import annotations
 import base64
 import binascii
 import gzip
+import hashlib
 import json
 import re
 import zlib
@@ -166,6 +172,26 @@ def _check_entry(item, now: datetime) -> None:
         _iso(value, "catalogue stamp", now)
 
 
+SIG = re.compile(r"^[0-9a-f]{64}$")
+
+
+def catalogue_signature(text: str) -> str:
+    """The same for two catalogues with the same entries, however they are written or ordered."""
+    entries = sorted(parse_catalogue(text), key=lambda e: e["id"])
+    return hashlib.sha256(json.dumps(entries, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def check_have(have) -> dict:
+    if not isinstance(have, dict) or len(have) > MAX_MACHINES:
+        raise BundleError("bundle have is not a mapping")
+    now = datetime.now(UTC)
+    for name, when in have.items():
+        check_machine(name)
+        if when:
+            _iso(when, "have taken_at", now)
+    return have
+
+
 def check_snapshot(name: str, snap, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     if not isinstance(snap, dict):
@@ -198,8 +224,12 @@ def check_snapshot(name: str, snap, now: datetime | None = None) -> dict:
 def validate(data) -> dict:
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         raise BundleError("not a delta bundle")
-    if set(data) - {"schema", "from", "catalogue", "machines", "hub", "version", "stats"}:
+    if set(data) - {"schema", "from", "catalogue", "machines", "hub", "version", "stats", "have", "catalogue_sig"}:
         raise BundleError("bundle has unexpected keys")
+    if "have" in data:
+        check_have(data["have"])
+    if "catalogue_sig" in data and not (isinstance(data["catalogue_sig"], str) and SIG.match(data["catalogue_sig"])):
+        raise BundleError("bundle catalogue_sig is not a signature")
     check_machine(data.get("from") or data.get("hub"))
     parse_catalogue(data.get("catalogue", ""))
     machines = data.get("machines", {})

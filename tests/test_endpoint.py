@@ -137,6 +137,7 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(reply["stats"], {"took_snapshots": 1, "took_entries": 1})
         self.assertIn("hub", reply["machines"])  # newer than the copy the peer sent
         self.assertNotIn("alpha", reply["machines"])  # the peer has it already
+        self.assertNotIn("have", reply)  # a 0.14 peer gets the answer it understands
         self.assertTrue((self.hub.share / "machines" / "alpha.json").exists())
         text = (self.hub.share / "projects.yaml").read_text(encoding="utf-8")
         self.assertIn("alpha-idea", text)
@@ -232,6 +233,46 @@ class TransportTests(TempHome):
         self.assertTrue((cfg.data / "machines" / "hub.json").exists())
         self.assertIsNotNone(Catalogue.load(cfg.data).get("hub-project"))
         self.assertIsNotNone(Catalogue.load(hub.share).get("alpha-idea"))
+
+    def test_after_the_first_exchange_only_changes_travel(self):
+        hub = Hub(self.root / "hubside")
+        key = self.root / "delta_ed25519"
+        key.write_text("dummy", encoding="utf-8")
+        self.write_config(machine="alpha", peers=["endpoint:me@hub.example"], ssh_key=str(key))
+        cfg = load()
+        (cfg.data / "machines").mkdir(parents=True)
+        (cfg.data / "machines" / "alpha.json").write_text(json.dumps(snap("alpha")), encoding="utf-8")
+        sent, got = [], []
+        real = peers.call_endpoint
+
+        def recording(cfg_, spec, command, payload=b""):
+            sent.append(bundle.decode(payload))
+            out = real(cfg_, spec, command, payload)
+            got.append(bundle.decode(out))
+            return out
+
+        def fake_ssh(_cfg, host, command):
+            os.environ["SSH_ORIGINAL_COMMAND"] = command
+            return hub.argv()
+
+        try:
+            with mock.patch.object(peers, "ssh_command", fake_ssh), mock.patch.object(peers, "call_endpoint", recording):
+                for _ in range(3):
+                    self.assertTrue(peers.sync(cfg)[0][1].startswith("ok"))
+                later = (datetime.now(UTC) + timedelta(seconds=1)).isoformat(timespec="seconds")
+                (cfg.data / "machines" / "alpha.json").write_text(json.dumps(snap("alpha", later)), encoding="utf-8")
+                self.assertTrue(peers.sync(cfg)[0][1].startswith("ok"))
+        finally:
+            os.environ.pop("SSH_ORIGINAL_COMMAND", None)
+        self.assertEqual(sorted(sent[0]["machines"]), ["alpha"])  # first: everything, the old way
+        self.assertNotIn("have", sent[0])
+        self.assertTrue(got[0]["catalogue"] and got[0]["machines"])
+        self.assertIn("have", sent[1])  # the hub said it is 0.15: from now on, changes only
+        self.assertEqual((sent[2]["machines"], sent[2]["catalogue"]), ({}, ""))
+        self.assertEqual((got[2]["machines"], got[2]["catalogue"]), ({}, ""))  # nothing new either way
+        self.assertEqual(sorted(sent[3]["machines"]), ["alpha"])  # a new snapshot goes out
+        self.assertEqual(json.loads((hub.share / "machines" / "alpha.json").read_text(encoding="utf-8"))["taken_at"],
+                         later)
 
     def test_ssh_uses_only_the_delta_key(self):
         self.write_config(machine="alpha")

@@ -89,12 +89,41 @@ def _bundle_out(cfg: Config) -> tuple[dict, list[str]]:
     return {"schema": 1, "from": cfg.machine_name, "catalogue": text, "machines": machines}, skipped
 
 
+def _peer_state_path(cfg: Config) -> Path:
+    return cfg.cache / "peer-state.json"
+
+
+def _peer_states(cfg: Config) -> dict:
+    try:
+        data = json.loads(_peer_state_path(cfg).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _knows_have(version: str) -> bool:
+    return tuple(int(x) for x in re.findall(r"\d+", version or "")[:3]) >= (0, 15, 0)
+
+
 def exchange(cfg: Config, spec: str, stage: Path) -> tuple[int, int, int, dict]:
     """One round trip with an endpoint hub. Returns (snapshots received, catalogue edits taken here,
-    snapshots sent, the hub's stats)."""
-    from delta.bundle import BundleError, decode, encode
+    snapshots sent, the hub's stats).
+
+    With a 0.15+ hub only changes travel: snapshots newer than the hub had at the last exchange, the
+    catalogue only when its entries differ, and the hub sends back only what this machine lacks."""
+    from delta.bundle import BundleError, catalogue_signature, decode, encode
 
     out, _skipped = _bundle_out(cfg)
+    states = _peer_states(cfg)
+    known = states.get(spec) if isinstance(states.get(spec), dict) else {}
+    if _knows_have(known.get("version", "")):
+        hub_has = known.get("have") or {}
+        sig = catalogue_signature(out["catalogue"])
+        out["have"] = {n: s.get("taken_at", "") for n, s in out["machines"].items()}
+        out["machines"] = {n: s for n, s in out["machines"].items() if s.get("taken_at", "") > hub_has.get(n, "")}
+        out["catalogue_sig"] = sig
+        if known.get("catalogue_sig") == sig:
+            out["catalogue"] = ""
     wire = call_endpoint(cfg, spec, "exchange", encode(out))
     try:
         reply = decode(wire)
@@ -108,6 +137,11 @@ def exchange(cfg: Config, spec: str, stage: Path) -> tuple[int, int, int, dict]:
     if reply.get("catalogue", "").strip():
         (stage / "projects.yaml").write_text(reply["catalogue"], encoding="utf-8")
     snaps, entries = merge(cfg, stage)
+    states[spec] = {"version": str(reply.get("version") or "")[:20], "have": reply.get("have") or {},
+                    "catalogue_sig": reply.get("catalogue_sig") or ""}
+    from delta.store import write_atomic
+
+    write_atomic(_peer_state_path(cfg), json.dumps(states))
     return snaps, entries, len(out["machines"]), reply.get("stats") or {}
 
 

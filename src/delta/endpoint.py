@@ -35,6 +35,7 @@ from delta.bundle import (
     MAX_WIRE,
     SCHEMA,
     BundleError,
+    catalogue_signature,
     check_snapshot,
     decode,
     encode,
@@ -161,10 +162,22 @@ class Endpoint:
         return taken, entries
 
     def reply(self, incoming: dict, stats: dict) -> dict:
-        theirs = {n: s.get("taken_at", "") for n, s in incoming.get("machines", {}).items()}
-        machines = {n: s for n, s in self._snapshots().items() if s.get("taken_at", "") > theirs.get(n, "")}
-        return {"schema": SCHEMA, "hub": self.hub, "version": __version__, "catalogue": self._catalogue_text(),
-                "machines": machines, "stats": stats}
+        """What the peer lacks. A 0.15+ peer says what it has ("have"); older ones get the old answer."""
+        theirs = {n: w for n, w in (incoming.get("have") or {}).items() if isinstance(w, str)}
+        for n, s in incoming.get("machines", {}).items():
+            theirs[n] = max(theirs.get(n, ""), s.get("taken_at", ""))
+        snapshots = self._snapshots()
+        machines = {n: s for n, s in snapshots.items() if s.get("taken_at", "") > theirs.get(n, "")}
+        text = self._catalogue_text()
+        out = {"schema": SCHEMA, "hub": self.hub, "version": __version__, "catalogue": text,
+               "machines": machines, "stats": stats}
+        if "have" in incoming:
+            sig = catalogue_signature(text)
+            out["have"] = {n: s.get("taken_at", "") for n, s in snapshots.items()}
+            out["catalogue_sig"] = sig
+            if incoming.get("catalogue_sig") == sig:
+                out["catalogue"] = ""  # the peer has the same entries
+        return out
 
     # --- one request -------------------------------------------------------------------------------
     def serve(self, command: str, stdin, stdout) -> int:

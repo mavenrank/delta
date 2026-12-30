@@ -114,6 +114,16 @@ no network), and syncs when something changed:
 - editor or T3 activity → at most every 30 minutes;
 - nothing at all → a heartbeat every 6 hours, so other machines can tell "quiet" from "off".
 
+A sync then looks for changes only. Git runs only in checkouts whose Git files changed (a stat per
+file, nothing read). The scan folders are walked only when a project folder appeared or went away.
+An unchanged snapshot isn't sent again, and an exchange carries only what the other side lacks.
+Every 6 hours one sync inspects everything, to catch uncommitted edits Git hasn't noticed yet.
+
+Scheduled runs use low CPU and I/O priority: background mode, EcoQoS and a 10 % CPU cap on
+Windows; nice 10 with throttled I/O on macOS. A due sync waits while a game is in front, or while
+CPU or GPU is above 50 %, or the battery is under 20 % and not charging. It never waits for a
+browser, a video or plain battery use, and never for more than 15 minutes.
+
 If no peer answers, the app shows "Not shared since …" and every check retries. The app shares
 edits about 10 seconds after you make them and catches up when it opens. Runs never overlap.
 Project-list edits merge field by field, so the same project edited on two laptops keeps both changes.

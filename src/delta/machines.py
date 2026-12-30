@@ -45,11 +45,7 @@ def load_all(cfg: Config) -> dict[str, dict]:
 
 def save(cfg: Config, snap: dict, catalogue: Catalogue) -> None:
     """Store the full scan locally; share it without private checkouts or private threads."""
-    projects = build(catalogue, {snap["machine"]: snap})
-    private_paths = {c["path"] for p in projects if p.private for _, c in p.checkouts}
-    for checkout in snap["checkouts"]:
-        if checkout["path"] in private_paths:
-            checkout["private"] = True
+    projects = mark_private(snap, catalogue)
     _write(local_path(cfg), snap)
     shared_threads = _private_free_threads(projects, snap.get("threads", []))
     public = [c for c in snap["checkouts"] if not c.get("private")]
@@ -60,24 +56,62 @@ def save(cfg: Config, snap: dict, catalogue: Catalogue) -> None:
     _write(shared_path(cfg), shared)
 
 
+def mark_private(snap: dict, catalogue: Catalogue) -> list[Project]:
+    """Flag checkouts of projects the catalogue marks private (they stay on this machine)."""
+    projects = build(catalogue, {snap["machine"]: snap})
+    private_paths = {c["path"] for p in projects if p.private for _, c in p.checkouts}
+    for checkout in snap["checkouts"]:
+        if checkout["path"] in private_paths:
+            checkout["private"] = True
+    return projects
+
+
 def _private_free_threads(projects: list[Project], threads: list[dict]) -> list[dict]:
     private = {(t.get("id")) for p in projects if p.private for t in p.threads}
     return [t for t in threads if t.get("id") not in private]
 
 
-def scan_and_save(cfg: Config) -> dict:
-    """Inspect this machine's checkouts and store the snapshot (local cache + shared copy)."""
+def memo_path(cfg: Config) -> Path:
+    return cfg.cache / "scan-memo.json"
+
+
+#: What the last scan_and_save did, for the sync log: checkouts inspected, folder walk, snapshot kept.
+last_scan: dict = {}
+
+
+def _same(a: dict, b: dict) -> bool:
+    return {**a, "taken_at": ""} == {**b, "taken_at": ""}
+
+
+def scan_and_save(cfg: Config, quick: bool = False, bump: bool = True) -> dict:
+    """Inspect this machine's checkouts and store the snapshot (local cache + shared copy).
+
+    quick: look for changes only (see scan.scan). bump=False: when nothing changed, keep the last
+    snapshot as it is, taken_at included, so peers have nothing new to pull."""
     from delta.scan import scan
 
-    snap = scan(cfg)
+    old = _read(local_path(cfg)) or {}
+    memo = (_read(memo_path(cfg)) or {}) if quick else {}
+    memo_before = json.dumps(memo, sort_keys=True)
+    walked_before = memo.get("roots")
+    snap = scan(cfg, previous=old if quick and old else None, memo=memo)
     # Keep earlier remote answers only for remotes some copy still uses (dropped: excluded folders' remotes).
     others = [s for m, s in load_all(cfg).items() if m != cfg.machine_name]
     used = {k for s in [*others, snap] for c in s.get("checkouts", []) if not cfg.is_excluded_checkout(c)
             for u in (c.get("remotes") or {}).values() if (k := remote_key(u))}
-    old = _read(local_path(cfg)) or {}
     snap["remote_info"] = {k: v for k, v in (old.get("remote_info") or {}).items() if k in used}
     mark_risk(snap, old)
-    save(cfg, snap, Catalogue.load(cfg.data))
+    last_scan.clear()
+    last_scan.update(inspected=memo.get("inspected", 0), walked=not quick or memo.get("roots") is not walked_before)
+    if json.dumps(memo, sort_keys=True) != memo_before:
+        _write(memo_path(cfg), memo)
+    catalogue = Catalogue.load(cfg.data)
+    if not bump and old and shared_path(cfg).exists():
+        mark_private(snap, catalogue)
+        if _same(snap, old):
+            last_scan["kept"] = True
+            return old
+    save(cfg, snap, catalogue)
     return snap
 
 

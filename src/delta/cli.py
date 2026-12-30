@@ -108,10 +108,14 @@ def sync(
 ) -> None:
     """Scan, then exchange snapshots and the catalogue with every peer (SSH over Tailscale, or a folder)."""
     from delta import gate
+    from delta import quiet as calm
 
+    if if_changed:  # the scheduled form: same priority and game rules as delta-gate
+        calm.lower_priority()
     cfg = _cfg()
     try:
-        reason, results = gate.run(cfg, None if if_changed else "manual", scan=not skip_scan)
+        reason, results = gate.run(cfg, None if if_changed else "manual", scan=not skip_scan,
+                                   busy=calm.busy if if_changed else None)
     except gate.Busy:
         if not quiet:
             out.print("Another sync is running; this one was skipped.")

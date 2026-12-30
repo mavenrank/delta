@@ -79,6 +79,57 @@ def ssh_alias(url: str) -> str | None:
     return host if host and "." not in host and host != "localhost" else None
 
 
+def _git_dirs(path: Path) -> tuple[Path, Path] | None:
+    """(the checkout's own git dir, the common git dir), following worktree/submodule gitfiles."""
+    dot = path / ".git"
+    if dot.is_dir():
+        return dot, dot
+    config = _config_file(path)
+    if config is None:
+        return None
+    try:
+        text = dot.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    own = Path(text[7:].strip())
+    return (own if own.is_absolute() else path / own), config.parent
+
+
+def watch_paths(path: str | Path) -> list[str]:
+    """The files and folders whose timestamps change when Git's view of the checkout changes.
+
+    A commit, checkout, branch or tag change, fetch, push, pull, stash or index refresh (git add, an
+    editor's git status) each touches one of them; refs are written by renaming a lock file, which
+    changes the folder's timestamp, so the ref folders cover every branch. Listed once per full
+    inspection; later checks only stat them (no Git process, no file contents)."""
+    path = Path(path)
+    dirs = _git_dirs(path)
+    if dirs is None:
+        return [str(path / ".git")]
+    own, common = dirs
+    # The .git folder's own timestamp is left out: every git command's lock file changes it.
+    gitfile = [] if (path / ".git").is_dir() else [path / ".git"]
+    paths = [*gitfile, *(own / n for n in ("HEAD", "index", "logs/HEAD", "ORIG_HEAD")),
+             *(common / n for n in ("packed-refs", "config", "FETCH_HEAD", "refs/stash", "logs/refs/stash"))]
+    for top in (common / "refs",):
+        for dirpath, dirnames, _ in os.walk(top):
+            dirnames[:] = [d for d in dirnames if d != "tags"]  # tags rarely matter and can be many
+            paths.append(Path(dirpath))
+    return [str(p) for p in dict.fromkeys(paths)]
+
+
+def stamp(paths: list[str]) -> list:
+    """(mtime_ns, size) of each path, None when missing: a stat each, nothing read."""
+    out = []
+    for p in paths:
+        try:
+            st = os.stat(p)
+            out.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            out.append(None)
+    return out
+
+
 def config_urls(path: Path) -> list[str]:
     """Remote URLs read from the repo's config file only: no git process, nothing in the work tree."""
     config = _config_file(path)

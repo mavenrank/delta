@@ -38,6 +38,7 @@ ADRs 0001–0006 describe 0.3–0.5.1 and are superseded by
 [ADR 0011: Linking with CCS](adr/0011-ccs-link.md) connects projects to the chat archive.
 [ADR 0012: Sync on activity](adr/0012-sync-on-activity.md) replaces the fixed 30-minute sync.
 [ADR 0013: Restricted sync endpoint](adr/0013-restricted-endpoint.md) replaces sftp for Delta keys and adds backups.
+[ADR 0014: Changes-only sync, out of the way](adr/0014-changes-only-sync.md) makes syncs incremental and keeps them away from games.
 
 [ISSUES.md](../ISSUES.md) records observed defects. [REMEDIATION.md](../REMEDIATION.md) checks only
 implemented, verified fixes. [Changelog.txt](../Changelog.txt) and [VERSION.txt](../VERSION.txt) record releases.

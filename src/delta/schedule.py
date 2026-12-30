@@ -1,6 +1,7 @@
 """Run the change check (`delta-gate`) periodically: Task Scheduler (Windows), launchd (macOS) or cron.
 
-Each run takes a few hundredths of a second unless something changed; then it scans and syncs.
+Each run takes a few hundredths of a second unless something changed; then it looks at what changed and
+syncs that, at low priority (see delta.quiet).
 Runs never overlap: the gate holds a lock, and on Windows the task also ignores a new instance
 while one is running.
 """
@@ -50,7 +51,7 @@ def plan(every: int, off: bool) -> tuple[str, list[list[str]], dict | None]:
         if off:
             return system, [unload], None
         plist = {"Label": LABEL, "ProgramArguments": [exe, *args], "StartInterval": every * 60,
-                 "RunAtLoad": True, "ProcessType": "Background", "LowPriorityIO": True,
+                 "RunAtLoad": True, "ProcessType": "Background", "LowPriorityIO": True, "Nice": 10,
                  "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"}}
         return system, [unload, ["launchctl", "bootstrap", domain, str(path)]], plist
     line = f"*/{every} * * * * {exe}" + "".join(f" {a}" for a in args)
